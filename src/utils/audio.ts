@@ -1,94 +1,137 @@
 import { Language } from '../types/app';
 
 let audioCtx: AudioContext | null = null;
+let speechId = 0;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (Ctx) {
-      audioCtx = new Ctx();
+
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+      if (Ctx) audioCtx = new Ctx();
     }
+
+    if (audioCtx?.state === 'suspended') {
+      void audioCtx.resume();
+    }
+
+    return audioCtx;
+  } catch {
+    return null;
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
-  }
-  return audioCtx;
 }
 
-export function playTone(type: 'pop' | 'fill' | 'success' | 'oops', enabled: boolean) {
-  if (!enabled) return;
+export function playTone(
+  type: 'pop' | 'fill' | 'success' | 'oops',
+  enabled: boolean
+) {
+  if (!enabled || typeof window === 'undefined') return;
+
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
+
     const now = ctx.currentTime;
 
+    const playNote = (
+      frequency: number,
+      start: number,
+      duration: number,
+      volume = 0.08,
+      wave: OscillatorType = 'sine'
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = wave;
+      osc.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(volume, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(start);
+      osc.stop(start + duration + 0.01);
+    };
+
     if (type === 'pop') {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.1);
+      playNote(520, now, 0.09);
     } else if (type === 'fill') {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(380, now);
-      osc.frequency.exponentialRampToValueAtTime(640, now + 0.12);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.15);
+      playNote(380, now, 0.14, 0.09, 'triangle');
     } else if (type === 'success') {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.08);
-        gain.gain.setValueAtTime(0.08, now + idx * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.08);
-        osc.stop(now + idx * 0.08 + 0.24);
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playNote(f, now + i * 0.09, 0.22);
       });
-    } else if (type === 'oops') {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(310, now);
-      osc.frequency.linearRampToValueAtTime(240, now + 0.15);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.2);
+    } else {
+      playNote(310, now, 0.18, 0.06);
     }
   } catch {
-    // Ignore audio context restrictions
+    // Audio unavailable
   }
 }
 
-export function speakWord(text: string, lang: Language, enabled: boolean) {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export function speakWord(
+  text: string,
+  lang: Language,
+  enabled: boolean
+) {
+  if (!enabled || !text?.trim() || typeof window === 'undefined') return;
+
+  if (!('speechSynthesis' in window) ||
+      typeof SpeechSynthesisUtterance === 'undefined') {
+    console.error('Speech synthesis is not supported on this device.');
+    return;
+  }
+
   try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang === 'ar' ? 'ar-SA' : lang === 'fr' ? 'fr-FR' : 'en-US';
-    utter.rate = 0.9;
-    utter.pitch = 1.08;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // Ignore speech synthesis errors offline
+    const synth = window.speechSynthesis;
+    const currentId = ++speechId;
+
+    synth.cancel();
+
+    const utter = new SpeechSynthesisUtterance(text.trim());
+
+    const language = {
+      ar: 'ar-SA',
+      fr: 'fr-FR',
+      en: 'en-US',
+    }[lang];
+
+    utter.lang = language;
+    utter.rate = 0.85;
+    utter.pitch = 1;
+    utter.volume = 1;
+
+    const voices = synth.getVoices();
+
+    const matchingVoice =
+      voices.find(v => v.lang.toLowerCase() === language.toLowerCase()) ||
+      voices.find(v => v.lang.toLowerCase().startsWith(lang + '-')) ||
+      voices.find(v => v.lang.toLowerCase().startsWith(lang));
+
+    if (matchingVoice) {
+      utter.voice = matchingVoice;
+    }
+
+    utter.onerror = (event) => {
+      console.error('Speech error:', event.error, 'Language:', language);
+    };
+
+    utter.onend = () => {
+      if (currentId === speechId) {
+        synth.resume();
+      }
+    };
+
+    if (synth.paused) synth.resume();
+
+    synth.speak(utter);
+
+  } catch (error) {
+    console.error('Speech playback failed:', error);
   }
 }
