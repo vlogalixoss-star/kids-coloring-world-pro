@@ -1,7 +1,8 @@
+import { Capacitor } from '@capacitor/core';
+import { SpeechSynthesis } from '@capgo/capacitor-speech-synthesis';
 import { Language } from '../types/app';
 
 let audioCtx: AudioContext | null = null;
-let speechId = 0;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -14,14 +15,25 @@ function getAudioContext(): AudioContext | null {
       if (Ctx) audioCtx = new Ctx();
     }
 
-    if (audioCtx?.state === 'suspended') {
-      void audioCtx.resume();
-    }
-
     return audioCtx;
   } catch {
     return null;
   }
+}
+
+// Android WebView keeps the AudioContext suspended until a real user
+// gesture. Resume it on every touch so the first tone is not swallowed.
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => undefined);
+      }
+    },
+    { passive: true }
+  );
 }
 
 export function playTone(
@@ -30,84 +42,113 @@ export function playTone(
 ) {
   if (!enabled || typeof window === 'undefined') return;
 
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
+  void (async () => {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
 
-    const now = ctx.currentTime;
+      // Wait until the context is really running before scheduling,
+      // otherwise the tone is scheduled in the past and never heard.
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running') return;
 
-    const playNote = (
-      frequency: number,
-      start: number,
-      duration: number,
-      volume = 0.08,
-      wave: OscillatorType = 'sine'
-    ) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const now = ctx.currentTime + 0.01;
 
-      osc.type = wave;
-      osc.frequency.setValueAtTime(frequency, start);
-      gain.gain.setValueAtTime(volume, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      const playNote = (
+        frequency: number,
+        endFrequency: number,
+        start: number,
+        duration: number,
+        volume: number,
+        wave: OscillatorType = 'triangle'
+      ) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
+        osc.type = wave;
+        osc.frequency.setValueAtTime(frequency, start);
+        osc.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
 
-      osc.start(start);
-      osc.stop(start + duration + 0.01);
-    };
+        // Short attack + smooth release, loud enough for a phone speaker.
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
-    if (type === 'pop') {
-      playNote(520, now, 0.09);
-    } else if (type === 'fill') {
-      playNote(380, now, 0.14, 0.09, 'triangle');
-    } else if (type === 'success') {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        playNote(f, now + i * 0.09, 0.22);
-      });
-    } else {
-      playNote(310, now, 0.18, 0.06);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(start);
+        osc.stop(start + duration + 0.02);
+      };
+
+      if (type === 'pop') {
+        playNote(620, 880, now, 0.16, 0.22);
+      } else if (type === 'fill') {
+        playNote(440, 660, now, 0.24, 0.25);
+      } else if (type === 'success') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          playNote(f, f, now + i * 0.11, 0.3, 0.26, 'sine');
+        });
+      } else {
+        playNote(300, 210, now, 0.3, 0.2, 'sine');
+      }
+    } catch (error) {
+      console.error('Tone playback failed:', error);
     }
+  })();
+}
+
+const LANGUAGE_TAGS: Record<Language, string> = {
+  ar: 'ar-SA',
+  fr: 'fr-FR',
+  en: 'en-US',
+};
+
+async function speakNative(text: string, lang: Language): Promise<void> {
+  // Inside the Android app, window.speechSynthesis does not exist in the
+  // WebView, so use the native Android text-to-speech engine instead.
+  try {
+    await SpeechSynthesis.speak({
+      text,
+      language: LANGUAGE_TAGS[lang],
+      rate: 0.85,
+      pitch: 1.05,
+      volume: 1,
+      queueStrategy: 'Flush',
+    });
   } catch {
-    // Audio unavailable
+    // Some devices only register the base language (e.g. "ar", not "ar-SA").
+    await SpeechSynthesis.speak({
+      text,
+      language: lang,
+      rate: 0.85,
+      pitch: 1.05,
+      volume: 1,
+      queueStrategy: 'Flush',
+    });
   }
 }
 
-export function speakWord(
-  text: string,
-  lang: Language,
-  enabled: boolean
-) {
-  if (!enabled || !text?.trim() || typeof window === 'undefined') return;
-
+function speakWeb(text: string, lang: Language): void {
   if (!('speechSynthesis' in window) ||
       typeof SpeechSynthesisUtterance === 'undefined') {
     console.error('Speech synthesis is not supported on this device.');
     return;
   }
 
-  try {
-    const synth = window.speechSynthesis;
-    const currentId = ++speechId;
+  const synth = window.speechSynthesis;
+  const language = LANGUAGE_TAGS[lang];
 
-    synth.cancel();
-
-    const utter = new SpeechSynthesisUtterance(text.trim());
-
-    const language = {
-      ar: 'ar-SA',
-      fr: 'fr-FR',
-      en: 'en-US',
-    }[lang];
-
+  const speakNow = () => {
+    const utter = new SpeechSynthesisUtterance(text);
     utter.lang = language;
     utter.rate = 0.85;
-    utter.pitch = 1;
+    utter.pitch = 1.05;
     utter.volume = 1;
 
     const voices = synth.getVoices();
-
     const matchingVoice =
       voices.find(v => v.lang.toLowerCase() === language.toLowerCase()) ||
       voices.find(v => v.lang.toLowerCase().startsWith(lang + '-')) ||
@@ -121,17 +162,43 @@ export function speakWord(
       console.error('Speech error:', event.error, 'Language:', language);
     };
 
-    utter.onend = () => {
-      if (currentId === speechId) {
-        synth.resume();
-      }
-    };
-
     if (synth.paused) synth.resume();
-
     synth.speak(utter);
+  };
 
-  } catch (error) {
-    console.error('Speech playback failed:', error);
+  synth.cancel();
+
+  // Chrome can drop an utterance spoken immediately after cancel(), and
+  // getVoices() is often empty on the first call. Wait a moment for both.
+  if (synth.getVoices().length === 0) {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      speakNow();
+    };
+    synth.addEventListener('voiceschanged', finish, { once: true });
+    window.setTimeout(finish, 350);
+  } else {
+    window.setTimeout(speakNow, 60);
+  }
+}
+
+export function speakWord(
+  text: string,
+  lang: Language,
+  enabled: boolean
+) {
+  if (!enabled || !text?.trim() || typeof window === 'undefined') return;
+
+  const cleanText = text.trim();
+
+  if (Capacitor.isNativePlatform()) {
+    speakNative(cleanText, lang).catch((error) => {
+      console.error('Native speech failed:', error);
+      speakWeb(cleanText, lang);
+    });
+  } else {
+    speakWeb(cleanText, lang);
   }
 }
