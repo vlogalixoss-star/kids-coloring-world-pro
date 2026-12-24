@@ -264,20 +264,20 @@ export default function App() {
             setActiveTab('library');
           }}
           className={`flex flex-col items-center justify-center h-full text-[10px] font-bold ${
-            !studioSession.open && activeTab === 'library' ? 'text-[#FF6B4A]' : 'text-slate-500'
+            !studioSession.open && activeTab === 'library' ? 'text-[#FF6B4A]' : 'text-[#D1D5DB]'
           }`}
         >
-          <BookOpen className="w-5 h-5" />
+          <BookOpen className="w-[22px] h-[22px]" />
           <span className="mt-0.5 truncate max-w-[64px]">{t(UI_TEXT.nav.library, lang)}</span>
         </button>
 
         <button
           onClick={openFreeDraw}
           className={`flex flex-col items-center justify-center h-full text-[10px] font-bold ${
-            studioSession.open && studioSession.mode === 'freedraw' ? 'text-[#FF6B4A]' : 'text-slate-500'
+            studioSession.open && studioSession.mode === 'freedraw' ? 'text-[#FF6B4A]' : 'text-[#D1D5DB]'
           }`}
         >
-          <Brush className="w-5 h-5" />
+          <Brush className="w-[22px] h-[22px]" />
           <span className="mt-0.5 truncate max-w-[64px]">{t(UI_TEXT.nav.freedraw, lang)}</span>
         </button>
 
@@ -287,10 +287,10 @@ export default function App() {
             setActiveTab('learn');
           }}
           className={`flex flex-col items-center justify-center h-full text-[10px] font-bold ${
-            !studioSession.open && activeTab === 'learn' ? 'text-[#FF6B4A]' : 'text-slate-500'
+            !studioSession.open && activeTab === 'learn' ? 'text-[#FF6B4A]' : 'text-[#D1D5DB]'
           }`}
         >
-          <GraduationCap className="w-5 h-5" />
+          <GraduationCap className="w-[22px] h-[22px]" />
           <span className="mt-0.5 truncate max-w-[64px]">{t(UI_TEXT.nav.learn, lang)}</span>
         </button>
 
@@ -300,10 +300,10 @@ export default function App() {
             setActiveTab('gallery');
           }}
           className={`flex flex-col items-center justify-center h-full text-[10px] font-bold ${
-            !studioSession.open && activeTab === 'gallery' ? 'text-[#FF6B4A]' : 'text-slate-500'
+            !studioSession.open && activeTab === 'gallery' ? 'text-[#FF6B4A]' : 'text-[#D1D5DB]'
           }`}
         >
-          <ImageIcon className="w-5 h-5" />
+          <ImageIcon className="w-[22px] h-[22px]" />
           <span className="mt-0.5 truncate max-w-[64px]">{t(UI_TEXT.nav.gallery, lang)}</span>
         </button>
 
@@ -313,10 +313,10 @@ export default function App() {
             setActiveTab('rewards');
           }}
           className={`flex flex-col items-center justify-center h-full text-[10px] font-bold ${
-            !studioSession.open && activeTab === 'rewards' ? 'text-[#FF6B4A]' : 'text-slate-500'
+            !studioSession.open && activeTab === 'rewards' ? 'text-[#FF6B4A]' : 'text-[#D1D5DB]'
           }`}
         >
-          <Award className="w-5 h-5" />
+          <Award className="w-[22px] h-[22px]" />
           <span className="mt-0.5 truncate max-w-[64px]">{t(UI_TEXT.nav.rewards, lang)}</span>
         </button>
       </nav>
