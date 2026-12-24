@@ -257,7 +257,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar (Thumb-zone ergonomics, compact 56px height) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 items-center">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-black text-white border-t border-white/10 grid grid-cols-5 items-center">
         <button
           onClick={() => {
             setStudioSession((s) => ({ ...s, open: false }));
