@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
+    "@capgo/capacitor-speech-synthesis": "^9.0.2",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
