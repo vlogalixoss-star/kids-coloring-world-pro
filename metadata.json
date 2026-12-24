@@ -1,0 +1,6 @@
+{
+  "name": "Kids Coloring World Pro",
+  "description": "Offline-first multilingual coloring studio and interactive learning app for children with 150+ original coloring pages, smart flood fill, color by numbers, and parental controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
