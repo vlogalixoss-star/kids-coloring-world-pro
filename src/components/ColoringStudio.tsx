@@ -554,9 +554,9 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <button
               key={lCode}
               onClick={() => speakWord(titleObj[lCode], lCode, settings.voiceEnabled)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-orange-100 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-xs font-bold shadow-md shadow-fuchsia-200 flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
             >
-              <Volume2 className="w-3.5 h-3.5 text-[#FF6B4A]" />
+              <Volume2 className="w-4 h-4 shrink-0" strokeWidth={2.5} />
               <span>{lCode.toUpperCase()}: {titleObj[lCode]}</span>
             </button>
           ))}

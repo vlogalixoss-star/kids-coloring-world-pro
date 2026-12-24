@@ -370,10 +370,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     </div>
                     <button
                       onClick={() => speakWord(page.name[lang], lang, settings.voiceEnabled)}
-                      className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-50 hover:bg-orange-50 text-slate-600 hover:text-[#FF6B4A] flex items-center justify-center shrink-0 transition-colors"
+                      className="min-h-[52px] min-w-[52px] rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-300/60 ring-4 ring-fuchsia-100 flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                       aria-label={t(UI_TEXT.studio.actions.listen, lang)}
                     >
-                      <Volume2 className="w-4 h-4" />
+                      <Volume2 className="w-6 h-6" strokeWidth={2.5} />
                     </button>
                   </div>
 
