@@ -194,7 +194,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 px-4 py-3">
+            <button
+              type="button"
+              onClick={onOpenParentsStore}
+              disabled={!onOpenParentsStore || stats.remainingLocked === 0}
+              className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 px-4 py-3 text-start transition-transform enabled:active:scale-[0.98] enabled:cursor-pointer disabled:cursor-default"
+            >
               <div className="text-[11px] font-semibold text-indigo-800">
                 {t(UI_TEXT.library.lockedRemainingLabel, lang)}
               </div>
@@ -202,7 +207,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>{stats.remainingLocked}</span>
               </div>
-            </div>
+            </button>
 
             <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-4 py-3 col-span-2 lg:col-span-1">
               <div className="text-[11px] font-semibold text-slate-500">
