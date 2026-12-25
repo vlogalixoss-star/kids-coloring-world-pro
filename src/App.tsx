@@ -74,7 +74,13 @@ export default function App() {
 
   const adsRemoved = hasNoAds(progress);
   const bannerShouldShow =
-    !adsRemoved && !studioSession.open && activeTab === 'library' && !showOnboarding;
+    !adsRemoved &&
+    !studioSession.open &&
+    activeTab === 'library' &&
+    !showOnboarding &&
+    !storeOpen &&
+    !lockedModalOpen &&
+    !showParentalGate;
 
   // Initialize AdMob (child-directed, non-personalized) and reconcile
   // Google Play entitlements once on launch. On web both are no-ops.
