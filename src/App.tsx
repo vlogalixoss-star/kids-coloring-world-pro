@@ -39,7 +39,8 @@ import {
   markOnboardingSeen,
   applyOwnedProductIds,
   recordArtworkCompletion,
-  saveProgress,
+  recordQuizSuccess,
+  willEarnStar,
   saveSettings,
 } from './utils/storage';
 
@@ -130,23 +131,23 @@ export default function App() {
     saveSettings(next);
   };
 
-  const handleSavedArtwork = (pageId: string, category: ColoringPage['category'] | 'freedraw') => {
+  const handleSavedArtwork = (
+    pageId: string,
+    category: ColoringPage['category'] | 'freedraw',
+    eligible: boolean
+  ): boolean => {
     savedInStudioRef.current = true;
-    setProgress((prev) => recordArtworkCompletion(prev, pageId, category, 1));
+    const starEarned = willEarnStar(progress, pageId, category, eligible);
+    setProgress((prev) => recordArtworkCompletion(prev, pageId, category, eligible));
+    return starEarned;
   };
 
   const handleEntitlementsChanged = (ownedIds: ProductId[]) => {
     setProgress((prev) => applyOwnedProductIds(prev, ownedIds));
   };
 
-  const handleQuizSuccess = () => {
-    setProgress((prev) =>
-      saveProgress({
-        ...prev,
-        stars: prev.stars + 1,
-        quizzesCompleted: prev.quizzesCompleted + 1,
-      })
-    );
+  const handleQuizSuccess = (quizKey: string) => {
+    setProgress((prev) => recordQuizSuccess(prev, quizKey));
   };
 
   const openPageInStudio = (page: ColoringPage, mode: StudioMode) => {
