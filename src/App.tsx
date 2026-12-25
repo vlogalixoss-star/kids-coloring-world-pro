@@ -1,12 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Award, BookOpen, Brush, GraduationCap, Image as ImageIcon, Shield } from 'lucide-react';
-import { ALL_COLORING_PAGES, isPageUnlocked } from './data/coloringPages';
+import { ALL_COLORING_PAGES } from './data/coloringPages';
+import { ProductId } from './config/monetization';
+import { LockedPageModal } from './components/LockedPageModal';
+import { ParentStoreModal } from './components/ParentStoreModal';
+import {
+  hasNoAds,
+  isPageUnlockedForProgress,
+  starUnlockedPages,
+} from './utils/entitlements';
+import {
+  hideBanner,
+  initializeAds,
+  maybeShowInterstitialAfterCompletion,
+  showLibraryBanner,
+} from './utils/adsService';
+import { fetchOwnedProductIds } from './utils/purchasesService';
 import { ColoringStudio } from './components/ColoringStudio';
 import { GalleryView } from './components/GalleryView';
 import { LearnView } from './components/LearnView';
 import { LibraryView } from './components/LibraryView';
 import { ParentalGateModal } from './components/ParentalGateModal';
-import { RewardedUnlockModal } from './components/RewardedUnlockModal';
 import { RewardsView } from './components/RewardsView';
 import { WelcomeOnboarding } from './components/WelcomeOnboarding';
 import { UI_TEXT, t } from './i18n/translations';
@@ -23,10 +37,10 @@ import {
   loadProgress,
   loadSettings,
   markOnboardingSeen,
+  applyOwnedProductIds,
   recordArtworkCompletion,
   saveProgress,
   saveSettings,
-  unlockPagesWithRewardToken,
 } from './utils/storage';
 
 export default function App() {
@@ -44,11 +58,11 @@ export default function App() {
 
   const [showParentalGate, setShowParentalGate] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasSeenOnboarding());
-  const [unlockModal, setUnlockModal] = useState<{
-    open: boolean;
-    page: ColoringPage | null;
-    mode: StudioMode;
-  }>({ open: false, page: null, mode: 'normal' });
+  const [lockedModalOpen, setLockedModalOpen] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [starCelebration, setStarCelebration] = useState<number | null>(null);
+  const savedInStudioRef = useRef(false);
+  const prevStarUnlockedRef = useRef<number | null>(null);
 
   const lang = settings.language;
   const isRtl = lang === 'ar';
@@ -58,13 +72,65 @@ export default function App() {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
   }, [lang, isRtl]);
 
+  const adsRemoved = hasNoAds(progress);
+  const bannerShouldShow =
+    !adsRemoved && !studioSession.open && activeTab === 'library' && !showOnboarding;
+
+  // Initialize AdMob (child-directed, non-personalized) and reconcile
+  // Google Play entitlements once on launch. On web both are no-ops.
+  useEffect(() => {
+    void initializeAds();
+    let cancelled = false;
+    void fetchOwnedProductIds().then((owned) => {
+      if (!cancelled && owned !== null) {
+        setProgress((prev) => applyOwnedProductIds(prev, owned));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Small bottom banner ONLY on the library/home screen, above the mobile
+  // bottom navigation (56px) so it never covers buttons. Hidden everywhere
+  // else, and forever once the all-pages + no-ads pack is owned.
+  useEffect(() => {
+    if (bannerShouldShow) {
+      const margin = window.innerWidth < 768 ? 60 : 4;
+      void showLibraryBanner(margin);
+    } else {
+      void hideBanner();
+    }
+  }, [bannerShouldShow]);
+
+  // Celebrate when a star milestone opens +10 new pages.
+  useEffect(() => {
+    const current = starUnlockedPages(progress.stars);
+    if (prevStarUnlockedRef.current === null) {
+      prevStarUnlockedRef.current = current;
+      return;
+    }
+    if (current > prevStarUnlockedRef.current) {
+      setStarCelebration(current - prevStarUnlockedRef.current);
+      const timer = window.setTimeout(() => setStarCelebration(null), 6000);
+      prevStarUnlockedRef.current = current;
+      return () => window.clearTimeout(timer);
+    }
+    prevStarUnlockedRef.current = current;
+  }, [progress.stars]);
+
   const handleUpdateSettings = (next: ParentalSettings) => {
     setSettings(next);
     saveSettings(next);
   };
 
   const handleSavedArtwork = (pageId: string, category: ColoringPage['category'] | 'freedraw') => {
+    savedInStudioRef.current = true;
     setProgress((prev) => recordArtworkCompletion(prev, pageId, category, 5));
+  };
+
+  const handleEntitlementsChanged = (ownedIds: ProductId[]) => {
+    setProgress((prev) => applyOwnedProductIds(prev, ownedIds));
   };
 
   const handleQuizSuccess = () => {
@@ -78,25 +144,16 @@ export default function App() {
   };
 
   const openPageInStudio = (page: ColoringPage, mode: StudioMode) => {
-    if (!isPageUnlocked(page.id, progress.unlockedPageIds || [])) {
-      setUnlockModal({ open: true, page, mode });
+    if (!isPageUnlockedForProgress(page.id, progress)) {
+      setLockedModalOpen(true);
       return;
     }
+    savedInStudioRef.current = false;
     setStudioSession({ open: true, page, mode, artwork: null });
   };
 
-  const handleConfirmAdReward = (rewardToken: string, preferredPageId: string) => {
-    const outcome = unlockPagesWithRewardToken(progress, rewardToken, preferredPageId);
-    if (!outcome.duplicate) {
-      setProgress(outcome.progress);
-    }
-    return {
-      newlyUnlockedIds: outcome.newlyUnlockedIds,
-      duplicate: outcome.duplicate,
-    };
-  };
-
   const openFreeDraw = () => {
+    savedInStudioRef.current = false;
     setActiveTab('freedraw');
     setStudioSession({ open: true, page: null, mode: 'freedraw', artwork: null });
   };
@@ -106,14 +163,11 @@ export default function App() {
       artwork.pageId === 'freedraw'
         ? null
         : ALL_COLORING_PAGES.find((p) => p.id === artwork.pageId) || null;
-    if (matchedPage && !isPageUnlocked(matchedPage.id, progress.unlockedPageIds || [])) {
-      setUnlockModal({
-        open: true,
-        page: matchedPage,
-        mode: artwork.mode || 'normal',
-      });
+    if (matchedPage && !isPageUnlockedForProgress(matchedPage.id, progress)) {
+      setLockedModalOpen(true);
       return;
     }
+    savedInStudioRef.current = false;
     setStudioSession({
       open: true,
       page: matchedPage,
@@ -221,8 +275,23 @@ export default function App() {
         </div>
       </header>
 
+      {starCelebration !== null && (
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-4">
+          <button
+            onClick={() => setStarCelebration(null)}
+            className="w-full rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 text-white font-extrabold text-sm sm:text-base px-4 py-3 shadow-md tabular-nums"
+          >
+            {lang === 'ar'
+              ? `أحسنت! فتحت ${starCelebration} رسومات جديدة بالنجوم ⭐`
+              : lang === 'fr'
+                ? `Bravo ! Tu as ouvert ${starCelebration} nouveaux dessins avec tes étoiles ⭐`
+                : `Well done! You opened ${starCelebration} new drawings with your stars ⭐`}
+          </button>
+        </div>
+      )}
+
       {/* Main Content Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-10">
+      <main className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 ${bannerShouldShow ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10'}`}>
         {studioSession.open ? (
           <ColoringStudio
             page={studioSession.page}
@@ -230,8 +299,18 @@ export default function App() {
             existingArtwork={studioSession.artwork}
             settings={settings}
             onBack={() => {
+              const finishedAPage = savedInStudioRef.current;
+              savedInStudioRef.current = false;
               setStudioSession({ open: false, page: null, mode: 'normal', artwork: null });
               if (activeTab === 'freedraw') setActiveTab('library');
+              // Natural break only: finished a page and returning to the
+              // library. Frequency-capped inside the ads service, and
+              // never when the no-ads pack is owned.
+              if (finishedAPage && !adsRemoved) {
+                window.setTimeout(() => {
+                  void maybeShowInterstitialAfterCompletion();
+                }, 600);
+              }
             }}
             onSavedSuccess={handleSavedArtwork}
           />
@@ -241,11 +320,12 @@ export default function App() {
             progress={progress}
             onSelectPage={openPageInStudio}
             onOpenGuide={() => setShowOnboarding(true)}
+            onOpenParentsStore={() => setStoreOpen(true)}
           />
         ) : activeTab === 'learn' ? (
           <LearnView
             settings={settings}
-            unlockedPageIds={progress.unlockedPageIds || []}
+            progress={progress}
             onQuizSuccess={handleQuizSuccess}
             onOpenColoring={(p) => openPageInStudio(p, 'normal')}
           />
@@ -346,19 +426,26 @@ export default function App() {
         />
       )}
 
-      {/* Rewarded Video Ad Unlock Modal */}
-      {unlockModal.open && unlockModal.page && (
-        <RewardedUnlockModal
-          targetPage={unlockModal.page}
-          targetMode={unlockModal.mode}
-          settings={settings}
+      {/* Locked page: free star path + neutral parents-area entry (no prices) */}
+      {lockedModalOpen && (
+        <LockedPageModal
+          lang={lang}
           progress={progress}
-          onConfirmReward={handleConfirmAdReward}
-          onStartColoring={(page, mode) => {
-            setUnlockModal({ open: false, page: null, mode: 'normal' });
-            setStudioSession({ open: true, page, mode, artwork: null });
+          onOpenParentsArea={() => {
+            setLockedModalOpen(false);
+            setStoreOpen(true);
           }}
-          onClose={() => setUnlockModal({ open: false, page: null, mode: 'normal' })}
+          onClose={() => setLockedModalOpen(false)}
+        />
+      )}
+
+      {/* Parents-only store (parent gate first, real Google Play purchases) */}
+      {storeOpen && (
+        <ParentStoreModal
+          lang={lang}
+          progress={progress}
+          onEntitlementsChanged={handleEntitlementsChanged}
+          onClose={() => setStoreOpen(false)}
         />
       )}
     </div>
