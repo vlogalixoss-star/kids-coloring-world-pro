@@ -46,9 +46,9 @@ export const UI_TEXT = {
       en: 'Creative Coloring Library',
     },
     heroSub: {
-      ar: 'مكتبة ضخمة تضم 500 رسمة أصلية: أول 100 رسمة مجانية بالكامل، وكل مرحلة نجوم تفتح 10 رسومات جديدة مجاناً!',
-      fr: 'Une bibliothèque de 500 dessins originaux : les 100 premiers sont gratuits, et chaque étape d’étoiles ouvre 10 nouveaux dessins gratuits !',
-      en: 'A library of 500 original drawings: the first 100 are completely free, and every star milestone opens 10 new drawings for free!',
+      ar: 'مكتبة ضخمة تضم 500 رسمة أصلية: أول 100 رسمة مجانية بالكامل، وكل 20 نجمة تفتح 3 رسومات جديدة مجاناً!',
+      fr: 'Une bibliothèque de 500 dessins originaux : les 100 premiers sont gratuits, et toutes les 20 étoiles ouvrent 3 nouveaux dessins gratuits !',
+      en: 'A library of 500 original drawings: the first 100 are completely free, and every 20 stars opens 3 new drawings for free!',
     },
     searchPlaceholder: {
       ar: 'ابحث عن حيوان، فاكهة، مركبة...',
@@ -117,9 +117,9 @@ export const UI_TEXT = {
     gradientFrom: { ar: 'من', fr: 'De', en: 'From' },
     gradientTo: { ar: 'إلى', fr: 'À', en: 'To' },
     savedToast: {
-      ar: 'عمل رائع! تم الحفظ في معرضك وحصلت على +5 نجوم!',
-      fr: 'Bravo ! Enregistré dans ta galerie (+5 étoiles) !',
-      en: 'Awesome job! Saved to your gallery (+5 Stars)!',
+      ar: 'عمل رائع! تم الحفظ في معرضك وحصلت على نجمة واحدة!',
+      fr: 'Bravo ! Enregistré dans ta galerie (+1 étoile) !',
+      en: 'Awesome job! Saved to your gallery (+1 Star)!',
     },
     autoSaved: {
       ar: 'حفظ تلقائي',
@@ -169,9 +169,9 @@ export const UI_TEXT = {
       en: 'Tap a language to hear pronunciation',
     },
     quizGreat: {
-      ar: 'ممتاز! إجابة صحيحة +3 نجوم!',
-      fr: 'Super ! Bonne réponse +3 étoiles !',
-      en: 'Great job! Correct answer +3 Stars!',
+      ar: 'ممتاز! إجابة صحيحة +نجمة واحدة!',
+      fr: 'Super ! Bonne réponse +1 étoile !',
+      en: 'Great job! Correct answer +1 Star!',
     },
     quizTryAgain: {
       ar: 'قريب جداً! حاول مرة أخرى يا بطل.',
@@ -251,9 +251,9 @@ export const UI_TEXT = {
       en: 'Coloring and learning work with no accounts and no tracking, and no ads ever appear during coloring. A small banner may show at the bottom of the library and a full-screen ad occasionally after finishing a drawing and returning to the library; these are non-personalized, child-appropriate Google AdMob ads. The all-drawings pack removes ads permanently.',
     },
     adFreeLabel: {
-      ar: 'أول 100 رسمة مجانية · كل مرحلة نجوم تفتح 10 رسومات مجاناً · حزم اختيارية للوالدين تفتح الرسومات فوراً',
-      fr: '100 dessins gratuits · chaque étape d’étoiles ouvre 10 dessins gratuits · packs parents optionnels',
-      en: 'First 100 pages free · every star milestone opens 10 pages free · optional parent packs open pages instantly',
+      ar: 'أول 100 رسمة مجانية · كل 20 نجمة تفتح 3 رسومات مجاناً · حزم اختيارية للوالدين تفتح الرسومات فوراً',
+      fr: '100 dessins gratuits · toutes les 20 étoiles ouvrent 3 dessins gratuits · packs parents optionnels',
+      en: 'First 100 pages free · every 20 stars opens 3 pages free · optional parent packs open pages instantly',
     },
     showGuide: {
       ar: 'إعادة عرض دليل الاستخدام',
@@ -335,7 +335,7 @@ export const UI_TEXT = {
       freeTitle: { ar: '100 رسمة مجانية تماماً', fr: '100 dessins gratuits', en: '100 Free Drawings' },
       freeSub: { ar: 'تلوين بلا حسابات، وبلا إعلانات أثناء التلوين.', fr: 'Sans compte, et aucune publicité pendant le coloriage.', en: 'No accounts, and no ads while coloring.' },
       unlockTitle: { ar: 'النجوم تفتح رسومات جديدة', fr: 'Les étoiles ouvrent des dessins', en: 'Stars Open New Drawings' },
-      unlockSub: { ar: 'كل مرحلة نجوم تفتح 10 رسومات إضافية مجاناً. والوالدان يمكنهما فتح الرسومات فوراً من قسم الوالدين.', fr: 'Chaque étape d’étoiles ouvre 10 dessins gratuits. Les parents peuvent aussi ouvrir les dessins immédiatement depuis l’espace parents.', en: 'Every star milestone opens 10 more drawings for free. Parents can also open drawings instantly from the parents area.' },
+      unlockSub: { ar: 'كل 20 نجمة تفتح 3 رسومات إضافية مجاناً. والوالدان يمكنهما فتح الرسومات فوراً من قسم الوالدين.', fr: 'Toutes les 20 étoiles ouvrent 3 dessins gratuits. Les parents peuvent aussi ouvrir les dessins immédiatement depuis l’espace parents.', en: 'Every 20 stars opens 3 more drawings for free. Parents can also open drawings instantly from the parents area.' },
       parentsTitle: { ar: 'بوابة الوالدين المحمية', fr: 'Espace Parents', en: 'Protected Parental Gate' },
       parentsSub: { ar: 'تغيير اللغة، الصوت، الفئة العمرية، ومستوى الصعوبة.', fr: 'Langue, sons, âge et difficulté.', en: 'Adjust language, audio, age, and difficulty.' },
     },
