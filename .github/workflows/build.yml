@@ -1,4 +1,3 @@
-
 name: Kids Coloring World Pro - Android Build
 
 on:
@@ -40,8 +39,18 @@ jobs:
         working-directory: android
         run: bash gradlew assembleDebug
 
+      - name: Decode upload keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-key.jks"
+
       - name: Build AAB
         working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/upload-key.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash gradlew bundleRelease
 
       - name: Upload APK and AAB
