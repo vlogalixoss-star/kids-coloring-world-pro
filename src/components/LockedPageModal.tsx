@@ -18,9 +18,9 @@ const TEXT = {
     en: 'This drawing is locked for now',
   },
   body: {
-    ar: 'لوّن الرسومات المتاحة واجمع النجوم. كل مرحلة نجوم تفتح لك 10 رسومات جديدة مجاناً!',
-    fr: 'Colorie les dessins disponibles et récolte des étoiles. Chaque étape d’étoiles ouvre 10 nouveaux dessins gratuits !',
-    en: 'Color the available drawings and collect stars. Every star milestone opens 10 new drawings for free!',
+    ar: 'لوّن الرسومات المتاحة واجمع النجوم. كل 20 نجمة تفتح لك 3 رسومات جديدة مجاناً!',
+    fr: 'Colorie les dessins disponibles et récolte des étoiles. Toutes les 20 étoiles ouvrent 3 nouveaux dessins gratuits !',
+    en: 'Color the available drawings and collect stars. Every 20 stars opens 3 new drawings for free!',
   },
   available: { ar: 'رسمة متاحة الآن', fr: 'dessins disponibles', en: 'drawings available now' },
   starsToNext: {
