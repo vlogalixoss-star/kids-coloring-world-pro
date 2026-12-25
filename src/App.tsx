@@ -109,7 +109,7 @@ export default function App() {
     }
   }, [bannerShouldShow]);
 
-  // Celebrate when a star milestone opens +10 new pages.
+  // Celebrate when a star milestone opens new pages.
   useEffect(() => {
     const current = starUnlockedPages(progress.stars);
     if (prevStarUnlockedRef.current === null) {
@@ -132,7 +132,7 @@ export default function App() {
 
   const handleSavedArtwork = (pageId: string, category: ColoringPage['category'] | 'freedraw') => {
     savedInStudioRef.current = true;
-    setProgress((prev) => recordArtworkCompletion(prev, pageId, category, 5));
+    setProgress((prev) => recordArtworkCompletion(prev, pageId, category, 1));
   };
 
   const handleEntitlementsChanged = (ownedIds: ProductId[]) => {
@@ -143,7 +143,7 @@ export default function App() {
     setProgress((prev) =>
       saveProgress({
         ...prev,
-        stars: prev.stars + 3,
+        stars: prev.stars + 1,
         quizzesCompleted: prev.quizzesCompleted + 1,
       })
     );
