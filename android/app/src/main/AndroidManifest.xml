@@ -29,6 +29,16 @@
             </intent-filter>
         </activity>
 
+        <!--
+          AdMob App ID — حالياً رقم اختبار رسمي من Google.
+          قبل النشر الرسمي: بدّل هاد الرقم برقم تطبيق Kids Coloring
+          الحقيقي من AdMob (يبدأ بـ ca-app-pub- ويفصل بـ ~).
+          ما تستعملش رقم تطبيق آخر.
+        -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
