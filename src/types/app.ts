@@ -75,9 +75,10 @@ export interface UserProgress {
   categoriesExplored: CategoryId[];
   freeDrawCount: number;
   unlockedBadgeIds: string[];
-  unlockedPageIds: string[]; // Pages unlocked via rewarded video ads (indices 100..499)
-  adsWatchedCount: number;
-  redeemedRewardTokens: string[]; // Deduplication tokens to prevent duplicate rewards
+  unlockedPageIds: string[]; // Legacy pages opened before the stars/packs update (stay open forever)
+  purchasedProductIds: string[]; // Google Play product ids owned (pack_25, all_pages_no_ads, ...)
+  adsWatchedCount: number; // Legacy field from the old version, kept for stored-data compatibility
+  redeemedRewardTokens: string[]; // Legacy field from the old version, kept for stored-data compatibility
 }
 
 export interface ParentalSettings {
@@ -91,8 +92,3 @@ export interface ParentalSettings {
 
 export type AppTab = 'library' | 'freedraw' | 'learn' | 'gallery' | 'rewards';
 
-export interface RewardedAdResult {
-  completed: boolean;
-  rewardToken?: string;
-  reason?: 'aborted' | 'unavailable';
-}
