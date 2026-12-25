@@ -11,10 +11,11 @@ import {
   PaintBucket,
   Pencil,
   ShieldCheck,
+  Star,
   Undo2,
-  Video,
 } from 'lucide-react';
-import { ALL_COLORING_PAGES, FREE_PAGES_LIMIT, UNLOCK_BATCH_SIZE } from '../data/coloringPages';
+import { ALL_COLORING_PAGES, FREE_PAGES_LIMIT } from '../data/coloringPages';
+import { STAR_UNLOCK_BATCH_PAGES } from '../config/monetization';
 import { UI_TEXT, t } from '../i18n/translations';
 import { Language, ParentalSettings } from '../types/app';
 import { playTone } from '../utils/audio';
@@ -307,7 +308,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
             </div>
           )}
 
-          {/* SLIDE 4: Free 100 + Rewarded 5 + Parental Gate */}
+          {/* SLIDE 4: Free 100 + Star milestones + Parental Gate */}
           {step === 3 && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-7 flex flex-col gap-5">
@@ -334,7 +335,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <Video className="w-5 h-5 text-[#FF6B4A] shrink-0 mt-0.5" />
+                    <Star className="w-5 h-5 text-amber-500 fill-amber-400 shrink-0 mt-0.5" />
                     <div>
                       <div className="text-sm font-bold text-slate-900">
                         {t(UI_TEXT.onboarding.s4Points.unlockTitle, lang)}
@@ -371,7 +372,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({
 
                 <div className="rounded-2xl bg-orange-50 border border-orange-200/80 p-4 sm:p-5">
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#FF6B4A] tabular-nums">
-                    +{UNLOCK_BATCH_SIZE}
+                    +{STAR_UNLOCK_BATCH_PAGES}
                   </div>
                   <div className="text-xs font-semibold text-orange-900 mt-1">
                     {t(UI_TEXT.onboarding.s4Stats.batch, lang)}

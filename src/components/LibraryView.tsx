@@ -5,17 +5,17 @@ import {
   Hash,
   HelpCircle,
   Lock,
-  PlayCircle,
   Search,
-  Video,
+  Shield,
+  Star,
   Volume2,
 } from 'lucide-react';
+import { ALL_COLORING_PAGES, PAGE_INDEX_MAP } from '../data/coloringPages';
 import {
-  ALL_COLORING_PAGES,
-  PAGE_INDEX_MAP,
   getUnlockStats,
-  isPageUnlocked,
-} from '../data/coloringPages';
+  isPageUnlockedForProgress,
+  nextStarMilestone,
+} from '../utils/entitlements';
 import { CATEGORY_LABELS, DIFFICULTY_LABELS, UI_TEXT, t } from '../i18n/translations';
 import {
   CategoryId,
@@ -33,6 +33,7 @@ interface LibraryViewProps {
   progress: UserProgress;
   onSelectPage: (page: ColoringPage, mode: StudioMode) => void;
   onOpenGuide?: () => void;
+  onOpenParentsStore?: () => void;
 }
 
 const ALL_CATEGORY_IDS = Object.keys(CATEGORY_LABELS) as CategoryId[];
@@ -43,6 +44,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   progress,
   onSelectPage,
   onOpenGuide,
+  onOpenParentsStore,
 }) => {
   const lang: Language = settings.language;
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategoryId>('all');
@@ -51,8 +53,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [search, setSearch] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
 
-  const unlockedIds = progress.unlockedPageIds || [];
-  const stats = useMemo(() => getUnlockStats(unlockedIds), [unlockedIds]);
+  const stats = useMemo(() => getUnlockStats(progress), [progress]);
+  const nextMilestone = useMemo(() => nextStarMilestone(progress.stars), [progress.stars]);
   const unlockedPct = Math.round((stats.totalAvailable / stats.totalPages) * 100);
 
   // Reset pagination whenever filters change
@@ -66,7 +68,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
       if (difficulty !== 'all' && p.difficulty !== difficulty) return false;
       if (accessFilter !== 'all') {
-        const unlocked = isPageUnlocked(p.id, unlockedIds);
+        const unlocked = isPageUnlockedForProgress(p.id, progress);
         if (accessFilter === 'unlocked' && !unlocked) return false;
         if (accessFilter === 'locked' && unlocked) return false;
       }
@@ -80,7 +82,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       }
       return true;
     });
-  }, [selectedCategory, difficulty, accessFilter, search, lang, unlockedIds]);
+  }, [selectedCategory, difficulty, accessFilter, search, lang, progress]);
 
   const visiblePages = useMemo(
     () => filteredPages.slice(0, visibleCount),
@@ -176,10 +178,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <div className="rounded-2xl bg-orange-50/70 border border-orange-200/80 px-4 py-3">
               <div className="text-[11px] font-semibold text-orange-800">
-                {t(UI_TEXT.library.unlockedAdsLabel, lang)}
+                {t(UI_TEXT.library.starUnlockedLabel, lang)}
               </div>
               <div className="text-xl font-extrabold text-[#FF6B4A] tabular-nums mt-0.5">
-                {stats.unlockedViaAds}
+                {stats.starUnlocked}
               </div>
             </div>
 
@@ -204,15 +206,63 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-4 py-3 col-span-2 lg:col-span-1">
               <div className="text-[11px] font-semibold text-slate-500">
-                {t(UI_TEXT.library.adsProgressLabel, lang)}
+                {t(UI_TEXT.library.purchasedLabel, lang)}
               </div>
-              <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5 flex items-center gap-1.5">
-                <Video className="w-4 h-4 text-[#FF6B4A] shrink-0" />
-                <span>
-                  {progress.adsWatchedCount || 0} / {stats.adsNeededForAll}
-                </span>
+              <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+                {stats.purchasedPages}
               </div>
             </div>
+          </div>
+
+          {/* Star milestone progress: next +10 free pages */}
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-center gap-2 shrink-0">
+              <Star className="w-6 h-6 text-amber-500 fill-amber-400" />
+              <div>
+                <div className="text-[11px] font-semibold text-amber-800">
+                  {t(UI_TEXT.library.starsLabel, lang)}
+                </div>
+                <div className="text-lg font-extrabold text-amber-900 tabular-nums leading-none">
+                  {progress.stars}
+                </div>
+              </div>
+            </div>
+            {nextMilestone && !stats.allUnlocked ? (
+              <div className="flex-1">
+                <div className="h-3 rounded-full bg-white border border-amber-200 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-orange-400 transition-all duration-300"
+                    style={{ width: `${Math.round(nextMilestone.stepProgress * 100)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs font-semibold text-amber-900 tabular-nums">
+                  {t(UI_TEXT.library.nextStarUnlock, lang)}: +{nextMilestone.pagesReward}{' '}
+                  {t(UI_TEXT.library.pagesCount, lang)} ·{' '}
+                  {lang === 'ar'
+                    ? `باقي ${nextMilestone.starsRemaining} نجمة`
+                    : lang === 'fr'
+                      ? `plus que ${nextMilestone.starsRemaining} étoiles`
+                      : `${nextMilestone.starsRemaining} stars to go`}
+                </p>
+              </div>
+            ) : (
+              <p className="flex-1 text-xs font-bold text-amber-900">
+                {lang === 'ar'
+                  ? 'رائع! كل الرسومات مفتوحة.'
+                  : lang === 'fr'
+                    ? 'Bravo ! Tous les dessins sont ouverts.'
+                    : 'Amazing! Every drawing is open.'}
+              </p>
+            )}
+            {onOpenParentsStore && !stats.allUnlocked && (
+              <button
+                onClick={onOpenParentsStore}
+                className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
+              >
+                <Shield className="w-4 h-4" />
+                <span>{t(UI_TEXT.library.parentsPacks, lang)}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -305,7 +355,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {visiblePages.map((page) => {
               const isCompleted = progress.completedPageIds.includes(page.id);
-              const unlocked = isPageUnlocked(page.id, unlockedIds);
+              const unlocked = isPageUnlockedForProgress(page.id, progress);
               const orderNumber = (PAGE_INDEX_MAP[page.id] ?? 0) + 1;
 
               return (
@@ -338,8 +388,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <Lock className="w-5 h-5 text-[#FF6B4A]" />
                         </span>
                         <span className="px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm">
-                          <Video className="w-3.5 h-3.5" />
-                          <span>{t(UI_TEXT.library.videoAdBadge, lang)}</span>
+                          <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                          <span>{t(UI_TEXT.library.starBadge, lang)}</span>
                         </span>
                       </div>
                     )}
@@ -401,8 +451,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         onClick={() => onSelectPage(page, 'normal')}
                         className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                       >
-                        <PlayCircle className="w-4 h-4 text-[#FF6B4A]" />
-                        <span>{t(UI_TEXT.library.watchToUnlockShort, lang)}</span>
+                        <Lock className="w-4 h-4 text-[#FF6B4A]" />
+                        <span>{t(UI_TEXT.library.lockedShort, lang)}</span>
                       </button>
                     </div>
                   )}

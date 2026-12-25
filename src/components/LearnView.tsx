@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Brush, CheckCircle2, Lock, RefreshCw, Sparkles, Volume2 } from 'lucide-react';
-import { ALL_COLORING_PAGES, isPageUnlocked } from '../data/coloringPages';
+import { ALL_COLORING_PAGES } from '../data/coloringPages';
+import { isPageUnlockedForProgress } from '../utils/entitlements';
 import { LEARN_COLORS } from '../data/palettes';
 import { UI_TEXT, t } from '../i18n/translations';
-import { ColoringPage, Language, ParentalSettings } from '../types/app';
+import { ColoringPage, Language, ParentalSettings, UserProgress } from '../types/app';
 import { playTone, speakWord } from '../utils/audio';
 
 interface LearnViewProps {
   settings: ParentalSettings;
-  unlockedPageIds: string[];
+  progress: UserProgress;
   onQuizSuccess: () => void;
   onOpenColoring: (page: ColoringPage) => void;
 }
@@ -17,7 +18,7 @@ type LearnTab = 'colors' | 'letters' | 'explorer' | 'quiz' | 'match';
 
 export const LearnView: React.FC<LearnViewProps> = ({
   settings,
-  unlockedPageIds,
+  progress,
   onQuizSuccess,
   onOpenColoring,
 }) => {
@@ -195,7 +196,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
       {tab === 'letters' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {letterNumberPages.map((page) => {
-            const unlocked = isPageUnlocked(page.id, unlockedPageIds);
+            const unlocked = isPageUnlockedForProgress(page.id, progress);
             return (
               <div
                 key={page.id}
@@ -236,7 +237,7 @@ export const LearnView: React.FC<LearnViewProps> = ({
                     <span>
                       {unlocked
                         ? t(UI_TEXT.learn.colorThis, lang)
-                        : t(UI_TEXT.library.watchToUnlockShort, lang)}
+                        : t(UI_TEXT.library.lockedShort, lang)}
                     </span>
                   </button>
                 </div>
