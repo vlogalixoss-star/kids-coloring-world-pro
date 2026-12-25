@@ -113,7 +113,7 @@ export function recordArtworkCompletion(
   current: UserProgress,
   pageId: string,
   category: CategoryId | 'freedraw',
-  starsEarned = 5
+  starsEarned = 1
 ): UserProgress {
   const completedSet = new Set(current.completedPageIds);
   completedSet.add(pageId);
