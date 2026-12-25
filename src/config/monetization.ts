@@ -48,10 +48,11 @@ export const ADMOB_IS_TESTING = true;
 export const INTERSTITIAL_EVERY_N_COMPLETIONS = 3;
 export const INTERSTITIAL_MIN_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes
 
-/** Star milestones: first milestone is quick, then regular steps. Each milestone unlocks +10 pages. */
-export const STAR_FIRST_MILESTONE = 25; // ≈ 5 completed pages (5 stars each)
-export const STAR_MILESTONE_STEP = 30; // ≈ 6 more completed pages (or quizzes)
-export const STAR_UNLOCK_BATCH_PAGES = 10;
+/** Star milestones: 1 star per completed drawing (or quiz). Every 20 stars unlocks +3 pages.
+ * Deliberately slow: free star pages are a small encouragement, packs are the shortcut. */
+export const STAR_FIRST_MILESTONE = 20; // 20 completed drawings/quizzes (1 star each)
+export const STAR_MILESTONE_STEP = 20; // every 20 more stars
+export const STAR_UNLOCK_BATCH_PAGES = 3;
 
 export type ProductId = 'pack_25' | 'pack_50' | 'pack_150' | 'pack_175' | 'all_pages_no_ads';
 
