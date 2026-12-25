@@ -74,10 +74,13 @@ export default function App() {
   }, [lang, isRtl]);
 
   const adsRemoved = hasNoAds(progress);
+  // Banner on all five tabs (library, free draw, learn, gallery, rewards).
+  // Hidden only while coloring a library page (accidental-tap protection),
+  // while any modal/gate is open, during onboarding, and forever once the
+  // all-pages + no-ads pack is owned.
   const bannerShouldShow =
     !adsRemoved &&
-    !studioSession.open &&
-    activeTab === 'library' &&
+    (!studioSession.open || studioSession.mode === 'freedraw') &&
     !showOnboarding &&
     !storeOpen &&
     !lockedModalOpen &&
@@ -98,9 +101,8 @@ export default function App() {
     };
   }, []);
 
-  // Small bottom banner ONLY on the library/home screen, above the mobile
-  // bottom navigation (56px) so it never covers buttons. Hidden everywhere
-  // else, and forever once the all-pages + no-ads pack is owned.
+  // Small bottom banner above the mobile bottom navigation (56px) so it
+  // never covers the tab buttons.
   useEffect(() => {
     if (bannerShouldShow) {
       const margin = window.innerWidth < 768 ? 60 : 4;
