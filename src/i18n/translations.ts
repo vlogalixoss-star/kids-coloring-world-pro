@@ -121,6 +121,11 @@ export const UI_TEXT = {
       fr: 'Bravo ! Enregistré dans ta galerie (+1 étoile) !',
       en: 'Awesome job! Saved to your gallery (+1 Star)!',
     },
+    savedToastNoStar: {
+      ar: 'تم الحفظ في معرضك! لوّن رسمة جديدة أو أكمل التلوين لتكسب نجمة.',
+      fr: 'Enregistré dans ta galerie ! Colorie un nouveau dessin pour gagner une étoile.',
+      en: 'Saved to your gallery! Color a new drawing to earn a star.',
+    },
     autoSaved: {
       ar: 'حفظ تلقائي',
       fr: 'Sauvegarde auto',
