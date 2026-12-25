@@ -5,17 +5,15 @@ import { PAGES_PART_3 } from './pagesPart3';
 import { PAGES_PART_4 } from './pagesPart4';
 
 export const FREE_PAGES_LIMIT = 100;
-export const UNLOCK_BATCH_SIZE = 5;
 
 export const ALL_COLORING_PAGES: ColoringPage[] = [
   ...PAGES_PART_1, // 1..50 (FREE)
   ...PAGES_PART_2, // 51..100 (FREE)
-  ...PAGES_PART_3, // 101..150 (LOCKED — AdMob Rewarded Unlock)
-  ...PAGES_PART_4, // 151..500 (LOCKED — AdMob Rewarded Unlock)
+  ...PAGES_PART_3, // 101..150 (LOCKED — opened by star milestones or parent packs)
+  ...PAGES_PART_4, // 151..500 (LOCKED — opened by star milestones or parent packs)
 ];
 
 export const TOTAL_LOCKED_POOL = Math.max(0, ALL_COLORING_PAGES.length - FREE_PAGES_LIMIT);
-export const TOTAL_ADS_NEEDED = Math.ceil(TOTAL_LOCKED_POOL / UNLOCK_BATCH_SIZE);
 
 export const PAGE_INDEX_MAP: Record<string, number> = ALL_COLORING_PAGES.reduce(
   (acc, page, idx) => {
@@ -28,30 +26,6 @@ export const PAGE_INDEX_MAP: Record<string, number> = ALL_COLORING_PAGES.reduce(
 export function isFreePage(pageId: string): boolean {
   const idx = PAGE_INDEX_MAP[pageId];
   return idx !== undefined && idx < FREE_PAGES_LIMIT;
-}
-
-export function isPageUnlocked(pageId: string, unlockedPageIds: string[]): boolean {
-  if (isFreePage(pageId)) return true;
-  return unlockedPageIds.includes(pageId);
-}
-
-export function getUnlockStats(unlockedPageIds: string[]) {
-  const validBonusUnlocked = unlockedPageIds.filter((id) => {
-    const idx = PAGE_INDEX_MAP[id];
-    return idx !== undefined && idx >= FREE_PAGES_LIMIT;
-  });
-  const uniqueBonusUnlocked = Array.from(new Set(validBonusUnlocked));
-  const unlockedViaAds = uniqueBonusUnlocked.length;
-  const totalAvailable = FREE_PAGES_LIMIT + unlockedViaAds;
-  const remainingLocked = Math.max(0, ALL_COLORING_PAGES.length - totalAvailable);
-  return {
-    totalPages: ALL_COLORING_PAGES.length,
-    freeCount: FREE_PAGES_LIMIT,
-    unlockedViaAds,
-    totalAvailable,
-    remainingLocked,
-    adsNeededForAll: TOTAL_ADS_NEEDED,
-  };
 }
 
 export function buildFullSvg(svgInner: string, bgWhite = true): string {
