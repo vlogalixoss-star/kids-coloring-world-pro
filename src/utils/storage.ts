@@ -19,6 +19,9 @@ const DEFAULT_PROGRESS: UserProgress = {
   unlockedBadgeIds: [],
   unlockedPageIds: [],
   purchasedProductIds: [],
+  rewardedQuizKeys: [],
+  lastFreeDrawStarDate: '',
+  freeDrawStarsEarned: 0,
   adsWatchedCount: 0,
   redeemedRewardTokens: [],
 };
@@ -75,6 +78,27 @@ export function loadProgress(): UserProgress {
     if (!Array.isArray(parsed.unlockedPageIds)) parsed.unlockedPageIds = [];
     if (!Array.isArray(parsed.purchasedProductIds)) parsed.purchasedProductIds = [];
     parsed.purchasedProductIds = parsed.purchasedProductIds.filter(isKnownProductId);
+    if (!Array.isArray(parsed.completedPageIds)) parsed.completedPageIds = [];
+    // Free draw is not a coloring page; older saves stored it as completed.
+    parsed.completedPageIds = Array.from(
+      new Set(parsed.completedPageIds.filter((id: string) => id !== 'freedraw'))
+    );
+    const hasAntiFarmFields = Array.isArray(parsed.rewardedQuizKeys);
+    if (!hasAntiFarmFields) parsed.rewardedQuizKeys = [];
+    if (typeof parsed.lastFreeDrawStarDate !== 'string') parsed.lastFreeDrawStarDate = '';
+    if (typeof parsed.freeDrawStarsEarned !== 'number') parsed.freeDrawStarsEarned = 0;
+    if (hasAntiFarmFields) {
+      // Sanity clamp: stars can never exceed what unique actions can earn
+      // (1 per unique page + 1 per unique quiz + free-draw daily stars).
+      // This repairs farmed/edited star counts on load.
+      const maxLegitStars =
+        parsed.completedPageIds.length +
+        parsed.rewardedQuizKeys.length +
+        parsed.freeDrawStarsEarned;
+      if (typeof parsed.stars !== 'number' || parsed.stars > maxLegitStars) {
+        parsed.stars = Math.max(0, maxLegitStars);
+      }
+    }
     return parsed;
   } catch {
     return DEFAULT_PROGRESS;
@@ -109,28 +133,81 @@ export function saveProgress(progress: UserProgress): UserProgress {
   return evaluated;
 }
 
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+/**
+ * Anti-farm star rules:
+ * - A coloring page earns its 1 star only the FIRST time it is saved
+ *   with real coloring on it. Re-saving the same page earns nothing.
+ * - Free draw earns at most 1 star per day.
+ * - A blank/almost-blank save (eligible=false) earns nothing and does
+ *   not mark the page completed, so real coloring later still counts.
+ */
+export function willEarnStar(
+  current: UserProgress,
+  pageId: string,
+  category: CategoryId | 'freedraw',
+  eligible: boolean
+): boolean {
+  if (!eligible) return false;
+  if (category === 'freedraw') return current.lastFreeDrawStarDate !== todayKey();
+  return !current.completedPageIds.includes(pageId);
+}
+
 export function recordArtworkCompletion(
   current: UserProgress,
   pageId: string,
   category: CategoryId | 'freedraw',
-  starsEarned = 1
+  eligible = true
 ): UserProgress {
+  const starEarned = willEarnStar(current, pageId, category, eligible);
+
   const completedSet = new Set(current.completedPageIds);
-  completedSet.add(pageId);
+  if (category !== 'freedraw' && eligible) {
+    completedSet.add(pageId);
+  }
 
   const catSet = new Set(current.categoriesExplored);
-  if (category !== 'freedraw') {
+  if (category !== 'freedraw' && eligible) {
     catSet.add(category);
   }
 
   const next: UserProgress = {
     ...current,
-    stars: current.stars + starsEarned,
+    stars: current.stars + (starEarned ? 1 : 0),
     completedPageIds: Array.from(completedSet),
     categoriesExplored: Array.from(catSet),
-    freeDrawCount: category === 'freedraw' ? current.freeDrawCount + 1 : current.freeDrawCount,
+    freeDrawCount:
+      category === 'freedraw' && starEarned
+        ? current.freeDrawCount + 1
+        : current.freeDrawCount,
+    lastFreeDrawStarDate:
+      category === 'freedraw' && starEarned ? todayKey() : current.lastFreeDrawStarDate,
+    freeDrawStarsEarned:
+      category === 'freedraw' && starEarned
+        ? current.freeDrawStarsEarned + 1
+        : current.freeDrawStarsEarned,
   };
   return saveProgress(next);
+}
+
+/**
+ * One star per unique quiz/match round. Repeating the same round, or
+ * tapping the correct answer again and again, earns nothing more.
+ */
+export function recordQuizSuccess(current: UserProgress, quizKey: string): UserProgress {
+  if (current.rewardedQuizKeys.includes(quizKey)) return current;
+  return saveProgress({
+    ...current,
+    stars: current.stars + 1,
+    quizzesCompleted: current.quizzesCompleted + 1,
+    rewardedQuizKeys: [...current.rewardedQuizKeys, quizKey],
+  });
 }
 
 /**
