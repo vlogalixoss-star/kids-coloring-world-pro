@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Brush, Download, Eye, Image as ImageIcon, Share2, Trash2 } from 'lucide-react';
+import { Brush, Download, Eye, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { CATEGORY_LABELS, UI_TEXT, t } from '../i18n/translations';
 import { CategoryId, Language, SavedArtwork } from '../types/app';
 import { deleteGalleryArtwork, listGalleryArtworks } from '../utils/storage';
@@ -47,23 +47,6 @@ export const GalleryView: React.FC<GalleryViewProps> = ({ lang, onReopenArtwork 
     a.click();
   };
 
-  const handleShare = async (art: SavedArtwork) => {
-    try {
-      const res = await fetch(art.compositeDataUrl);
-      const blob = await res.blob();
-      const file = new File([blob], `${art.pageId}.png`, { type: 'image/png' });
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          title: t(art.title, lang),
-          files: [file],
-        });
-        return;
-      }
-    } catch {
-      // fallback
-    }
-    handleDownload(art);
-  };
 
   const usedCategories = useMemo(() => {
     const set = new Set(artworks.map((a) => a.category));
@@ -195,13 +178,6 @@ export const GalleryView: React.FC<GalleryViewProps> = ({ lang, onReopenArtwork 
                     <Download className="w-4 h-4" />
                   </button>
 
-                  <button
-                    onClick={() => handleShare(art)}
-                    className="min-h-[42px] min-w-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center"
-                    title={t(UI_TEXT.studio.actions.share, lang)}
-                  >
-                    <Share2 className="w-4 h-4" />
-                  </button>
 
                   <button
                     onClick={() => handleDelete(art.id)}

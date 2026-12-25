@@ -14,7 +14,6 @@ import {
   Redo2,
   RotateCcw,
   Save,
-  Share2,
   Sparkles,
   Trash2,
   Undo2,
@@ -461,26 +460,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     playTone('pop', settings.soundEnabled);
   };
 
-  const handleShare = async () => {
-    const url = buildCompositeDataUrl();
-    if (!url) return;
-    try {
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const file = new File([blob], `${pageId}.png`, { type: 'image/png' });
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          title: t(titleObj, lang),
-          text: t(UI_TEXT.appName, lang),
-          files: [file],
-        });
-        return;
-      }
-    } catch {
-      // fallback to download
-    }
-    handleExportPng();
-  };
 
   const currentColors = useMemo(() => COLOR_PALETTES[paletteTab], [paletteTab]);
 
@@ -562,13 +541,6 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
             <span className="hidden sm:inline">{t(UI_TEXT.studio.actions.exportPng, lang)}</span>
           </button>
 
-          <button
-            onClick={handleShare}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Share2 className="w-4 h-4" />
-            <span className="hidden sm:inline">{t(UI_TEXT.studio.actions.share, lang)}</span>
-          </button>
 
           <button
             onClick={handleSaveToGallery}
