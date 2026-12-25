@@ -1,9 +1,5 @@
-import {
-  ACHIEVEMENT_BADGES,
-  ALL_COLORING_PAGES,
-  FREE_PAGES_LIMIT,
-  UNLOCK_BATCH_SIZE,
-} from '../data/coloringPages';
+import { ACHIEVEMENT_BADGES } from '../data/coloringPages';
+import { isKnownProductId } from '../config/monetization';
 import { CategoryId, ParentalSettings, SavedArtwork, UserProgress } from '../types/app';
 
 const PROGRESS_KEY = 'kcw_pro_progress_v1';
@@ -22,6 +18,7 @@ const DEFAULT_PROGRESS: UserProgress = {
   freeDrawCount: 0,
   unlockedBadgeIds: [],
   unlockedPageIds: [],
+  purchasedProductIds: [],
   adsWatchedCount: 0,
   redeemedRewardTokens: [],
 };
@@ -73,7 +70,12 @@ export function loadProgress(): UserProgress {
   try {
     const raw = localStorage.getItem(PROGRESS_KEY);
     if (!raw) return DEFAULT_PROGRESS;
-    return { ...DEFAULT_PROGRESS, ...JSON.parse(raw) };
+    const parsed = { ...DEFAULT_PROGRESS, ...JSON.parse(raw) };
+    // Normalize fields added across versions so old saves keep working.
+    if (!Array.isArray(parsed.unlockedPageIds)) parsed.unlockedPageIds = [];
+    if (!Array.isArray(parsed.purchasedProductIds)) parsed.purchasedProductIds = [];
+    parsed.purchasedProductIds = parsed.purchasedProductIds.filter(isKnownProductId);
+    return parsed;
   } catch {
     return DEFAULT_PROGRESS;
   }
@@ -132,55 +134,21 @@ export function recordArtworkCompletion(
 }
 
 /**
- * Unlocks exactly 5 locked bonus pages (indices >= FREE_PAGES_LIMIT) for a verified rewardToken.
- * - Deduplicates via redeemedRewardTokens so the exact same ad view can never grant rewards twice.
- * - Prioritizes the specific locked page the user clicked, then fills remaining slots sequentially.
+ * Reconcile purchased entitlements with what Google Play reports as owned.
+ * The owned list replaces the stored one, so refunds/revocations also apply.
+ * Callers must only pass a list actually returned by Play (never on error),
+ * so a temporary billing failure cannot wipe a family's purchases.
  */
-export function unlockPagesWithRewardToken(
+export function applyOwnedProductIds(
   current: UserProgress,
-  rewardToken: string,
-  preferredPageId?: string
-): { progress: UserProgress; newlyUnlockedIds: string[]; duplicate: boolean } {
-  const existingTokens = current.redeemedRewardTokens || [];
-  if (!rewardToken || existingTokens.includes(rewardToken)) {
-    return { progress: current, newlyUnlockedIds: [], duplicate: true };
+  ownedProductIds: string[]
+): UserProgress {
+  const next = Array.from(new Set(ownedProductIds.filter(isKnownProductId)));
+  const prev = Array.from(new Set((current.purchasedProductIds || []).filter(isKnownProductId)));
+  if (next.length === prev.length && next.every((id) => prev.includes(id))) {
+    return current;
   }
-
-  const unlockedSet = new Set(current.unlockedPageIds || []);
-  const lockedPool = ALL_COLORING_PAGES.slice(FREE_PAGES_LIMIT).filter(
-    (p) => !unlockedSet.has(p.id)
-  );
-
-  if (lockedPool.length === 0) {
-    return { progress: current, newlyUnlockedIds: [], duplicate: false };
-  }
-
-  const newlyUnlockedIds: string[] = [];
-
-  if (preferredPageId) {
-    const preferred = lockedPool.find((p) => p.id === preferredPageId);
-    if (preferred) {
-      newlyUnlockedIds.push(preferred.id);
-      unlockedSet.add(preferred.id);
-    }
-  }
-
-  for (const page of lockedPool) {
-    if (newlyUnlockedIds.length >= UNLOCK_BATCH_SIZE) break;
-    if (!unlockedSet.has(page.id)) {
-      newlyUnlockedIds.push(page.id);
-      unlockedSet.add(page.id);
-    }
-  }
-
-  const nextProgress = saveProgress({
-    ...current,
-    unlockedPageIds: Array.from(unlockedSet),
-    adsWatchedCount: (current.adsWatchedCount || 0) + 1,
-    redeemedRewardTokens: [...existingTokens, rewardToken].slice(-200),
-  });
-
-  return { progress: nextProgress, newlyUnlockedIds, duplicate: false };
+  return saveProgress({ ...current, purchasedProductIds: next });
 }
 
 // IndexedDB for heavy PNG artworks and auto-saves
