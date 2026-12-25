@@ -10,7 +10,7 @@ import { playTone, speakWord } from '../utils/audio';
 interface LearnViewProps {
   settings: ParentalSettings;
   progress: UserProgress;
-  onQuizSuccess: () => void;
+  onQuizSuccess: (quizKey: string) => void;
   onOpenColoring: (page: ColoringPage) => void;
 }
 
@@ -112,7 +112,12 @@ export const LearnView: React.FC<LearnViewProps> = ({
       setSelectedPictureId(null);
       playTone('success', settings.soundEnabled);
       if (nextMatched.length === matchSet.picks.length) {
-        onQuizSuccess();
+        onQuizSuccess(
+          `match:${matchSet.picks
+            .map((p) => p.id)
+            .sort()
+            .join(',')}`
+        );
       }
     } else {
       playTone('oops', settings.soundEnabled);
@@ -302,10 +307,11 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 <button
                   key={opt.hex}
                   onClick={() => {
+                    if (quizFeedback === 'correct') return;
                     if (opt.hex === quizData.targetId) {
                       setQuizFeedback('correct');
                       playTone('success', settings.soundEnabled);
-                      onQuizSuccess();
+                      onQuizSuccess(`color:${quizData.targetId}`);
                     } else {
                       setQuizFeedback('wrong');
                       playTone('oops', settings.soundEnabled);
@@ -323,10 +329,11 @@ export const LearnView: React.FC<LearnViewProps> = ({
                 <button
                   key={opt.id}
                   onClick={() => {
+                    if (quizFeedback === 'correct') return;
                     if (opt.id === quizData.targetId) {
                       setQuizFeedback('correct');
                       playTone('success', settings.soundEnabled);
-                      onQuizSuccess();
+                      onQuizSuccess(`picture:${quizData.targetId}`);
                     } else {
                       setQuizFeedback('wrong');
                       playTone('oops', settings.soundEnabled);

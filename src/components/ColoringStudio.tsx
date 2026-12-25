@@ -44,7 +44,11 @@ interface ColoringStudioProps {
   existingArtwork?: SavedArtwork | null;
   settings: ParentalSettings;
   onBack: () => void;
-  onSavedSuccess: (pageId: string, category: ColoringPage['category'] | 'freedraw') => void;
+  onSavedSuccess: (
+    pageId: string,
+    category: ColoringPage['category'] | 'freedraw',
+    eligibleForStar: boolean
+  ) => boolean;
 }
 
 const CANVAS_SIZE = 800;
@@ -85,6 +89,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [selectedNumberIdx, setSelectedNumberIdx] = useState<number>(1);
 
   const pageId = page ? page.id : existingArtwork?.pageId || 'freedraw';
@@ -390,8 +396,33 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return out.toDataURL('image/png', 1.0);
   };
 
+  // Anti-farm: a star needs real coloring on the canvas, not a blank save.
+  // Sample the canvas and require a minimum share of non-white pixels.
+  const hasEnoughColoring = (): boolean => {
+    const canvas = colorCanvasRef.current;
+    if (!canvas) return false;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    const step = 16;
+    const data = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+    let sampled = 0;
+    let colored = 0;
+    for (let y = 0; y < CANVAS_SIZE; y += step) {
+      for (let x = 0; x < CANVAS_SIZE; x += step) {
+        const i = (y * CANVAS_SIZE + x) * 4;
+        sampled++;
+        if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) colored++;
+      }
+    }
+    return sampled > 0 && colored / sampled >= 0.005;
+  };
+
   const handleSaveToGallery = async () => {
-    if (!colorCanvasRef.current) return;
+    // Guard against save-button spam: one save at a time.
+    if (!colorCanvasRef.current || isSavingRef.current) return;
+    isSavingRef.current = true;
+    setIsSaving(true);
+    try {
     const coloredDataUrl = colorCanvasRef.current.toDataURL('image/png');
     const compositeDataUrl = buildCompositeDataUrl();
 
@@ -410,8 +441,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
     await saveArtworkToGallery(artwork);
     playTone('success', settings.soundEnabled);
-    onSavedSuccess(pageId, artwork.category);
-    showToast(t(UI_TEXT.studio.savedToast, lang));
+    const starEarned = onSavedSuccess(pageId, artwork.category, hasEnoughColoring());
+    showToast(
+      t(starEarned ? UI_TEXT.studio.savedToast : UI_TEXT.studio.savedToastNoStar, lang)
+    );
+    } finally {
+      isSavingRef.current = false;
+      setIsSaving(false);
+    }
   };
 
   const handleExportPng = () => {
@@ -535,7 +572,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
 
           <button
             onClick={handleSaveToGallery}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6B4A] hover:bg-[#ef5635] text-white text-sm font-bold flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap shrink-0"
+            disabled={isSaving}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FF6B4A] hover:bg-[#ef5635] disabled:opacity-50 text-white text-sm font-bold flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap shrink-0"
           >
             <Save className="w-4 h-4" />
             <span>{t(UI_TEXT.studio.actions.save, lang)}</span>
