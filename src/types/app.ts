@@ -77,6 +77,9 @@ export interface UserProgress {
   unlockedBadgeIds: string[];
   unlockedPageIds: string[]; // Legacy pages opened before the stars/packs update (stay open forever)
   purchasedProductIds: string[]; // Google Play product ids owned (pack_25, all_pages_no_ads, ...)
+  rewardedQuizKeys: string[]; // Quiz/match rounds already rewarded with a star (anti-farm)
+  lastFreeDrawStarDate: string; // YYYY-MM-DD of the last free-draw star (max 1/day)
+  freeDrawStarsEarned: number; // Total free-draw stars ever earned (sanity clamp)
   adsWatchedCount: number; // Legacy field from the old version, kept for stored-data compatibility
   redeemedRewardTokens: string[]; // Legacy field from the old version, kept for stored-data compatibility
 }
