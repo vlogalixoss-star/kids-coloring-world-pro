@@ -1,14 +1,17 @@
 import React from 'react';
-import { Lock, Shield, Star, X } from 'lucide-react';
+import { Lock, ShieldCheck, Star, X } from 'lucide-react';
 import { STAR_UNLOCK_BATCH_PAGES } from '../config/monetization';
 import { Language, UserProgress } from '../types/app';
 import { getUnlockStats, nextStarMilestone } from '../utils/entitlements';
+import { getRewardedState } from '../utils/rewardedUnlock';
 
 interface LockedPageModalProps {
   lang: Language;
   progress: UserProgress;
-  onOpenParentsArea: () => void;
   onClose: () => void;
+  /** Opens the parental gate; the rewarded ad shows only after it passes. */
+  onParentRewarded?: () => void;
+  rewardedBusy?: boolean;
 }
 
 const TEXT = {
@@ -18,9 +21,9 @@ const TEXT = {
     en: 'This drawing is locked for now',
   },
   body: {
-    ar: 'لوّن الرسومات المتاحة واجمع النجوم. كل 20 نجمة تفتح لك 3 رسومات جديدة مجاناً!',
-    fr: 'Colorie les dessins disponibles et récolte des étoiles. Toutes les 20 étoiles ouvrent 3 nouveaux dessins gratuits !',
-    en: 'Color the available drawings and collect stars. Every 20 stars opens 3 new drawings for free!',
+    ar: 'لوّن الرسومات المتاحة واجمع النجوم. كل 5 نجوم تفتح لك 10 رسومات جديدة مجاناً!',
+    fr: 'Colorie les dessins disponibles et récolte des étoiles. Toutes les 5 étoiles ouvrent 10 nouveaux dessins gratuits !',
+    en: 'Color the available drawings and collect stars. Every 5 stars opens 10 new drawings for free!',
   },
   available: { ar: 'رسمة متاحة الآن', fr: 'dessins disponibles', en: 'drawings available now' },
   starsToNext: {
@@ -34,22 +37,43 @@ const TEXT = {
     en: 'Amazing! Every drawing is open.',
   },
   keepColoring: { ar: 'أكمل التلوين', fr: 'Continuer à colorier', en: 'Keep coloring' },
-  parentsArea: { ar: 'قسم الوالدين', fr: 'Espace parents', en: 'Parents area' },
+  parentButton: {
+    ar: 'للوالدين: افتح 10 رسومات بمشاهدة إعلان',
+    fr: 'Parents : ouvrir 10 dessins en regardant une publicité',
+    en: 'For parents: open 10 drawings by watching an ad',
+  },
+  parentNote: {
+    ar: (left: number) => `اختياري للوالدين فقط، بعد بوابة الأهل. باقي اليوم: ${left} من 3`,
+    fr: (left: number) => `Optionnel, réservé aux parents après le contrôle parental. Restant aujourd'hui : ${left} sur 3`,
+    en: (left: number) => `Optional, for parents only, after the parental gate. Left today: ${left} of 3`,
+  },
+  parentCooldown: {
+    ar: (min: number) => `للوالدين: يمكن المحاولة بعد ${min} دقيقة. النجوم تبقى متاحة دائماً.`,
+    fr: (min: number) => `Parents : réessayez dans ${min} min. Les étoiles restent toujours disponibles.`,
+    en: (min: number) => `For parents: try again in ${min} min. Stars always remain available.`,
+  },
+  parentDailyCap: {
+    ar: 'للوالدين: وصلتم لحد اليوم (3). النجوم تبقى متاحة دائماً.',
+    fr: "Parents : limite du jour atteinte (3). Les étoiles restent toujours disponibles.",
+    en: "For parents: today's limit is reached (3). Stars always remain available.",
+  },
 };
 
 /**
- * Child-facing locked-page message. Neutral wording only: it explains the
- * free star path and offers a plain "Parents area" entry. It never urges
- * the child to ask for a purchase and shows no prices.
+ * Locked-page message. The free star path is explained first; below it a
+ * clearly parent-labelled optional rewarded-ad button (parental gate
+ * first, hard daily/cooldown caps). There are no purchases in the app.
  */
 export const LockedPageModal: React.FC<LockedPageModalProps> = ({
   lang,
   progress,
-  onOpenParentsArea,
   onClose,
+  onParentRewarded,
+  rewardedBusy = false,
 }) => {
   const stats = getUnlockStats(progress);
   const next = nextStarMilestone(progress.stars);
+  const rewarded = getRewardedState(progress, Date.now());
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
@@ -102,13 +126,26 @@ export const LockedPageModal: React.FC<LockedPageModalProps> = ({
         >
           {TEXT.keepColoring[lang]}
         </button>
-        <button
-          onClick={onOpenParentsArea}
-          className="mt-2 w-full min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-        >
-          <Shield className="w-4 h-4" />
-          <span>{TEXT.parentsArea[lang]}</span>
-        </button>
+
+        {onParentRewarded && !stats.allUnlocked && (
+          <div className="mt-3 rounded-2xl bg-slate-50 border border-slate-200 p-3">
+            <button
+              onClick={onParentRewarded}
+              disabled={!rewarded.canWatch || rewardedBusy}
+              className="w-full min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 px-3"
+            >
+              <ShieldCheck className="w-5 h-5 shrink-0" />
+              <span>{TEXT.parentButton[lang]}</span>
+            </button>
+            <p className="mt-2 text-[11px] font-semibold text-slate-500 text-center tabular-nums">
+              {rewarded.reason === 'daily-cap'
+                ? TEXT.parentDailyCap[lang]
+                : rewarded.reason === 'cooldown'
+                  ? TEXT.parentCooldown[lang](rewarded.cooldownMinutesLeft)
+                  : TEXT.parentNote[lang](rewarded.remainingToday)}
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

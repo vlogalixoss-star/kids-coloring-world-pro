@@ -8,6 +8,10 @@ interface ParentalGateModalProps {
   onUpdateSettings: (next: ParentalSettings) => void;
   onOpenGuide?: () => void;
   onClose: () => void;
+  /** 'settings' (default) opens parent settings; 'rewarded' only verifies
+   *  a parent is present, then calls onGatePassed (rewarded ad unlock). */
+  purpose?: 'settings' | 'rewarded';
+  onGatePassed?: () => void;
 }
 
 export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
@@ -15,6 +19,8 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
   onUpdateSettings,
   onOpenGuide,
   onClose,
+  purpose = 'settings',
+  onGatePassed,
 }) => {
   const lang: Language = settings.language;
 
@@ -31,8 +37,13 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
     if (Number(inputVal.trim()) === challenge.answer) {
-      setUnlocked(true);
       setErrorMsg(false);
+      if (purpose === 'rewarded') {
+        // Parent verified: hand over to the rewarded-ad flow, no settings.
+        onGatePassed?.();
+        return;
+      }
+      setUnlocked(true);
     } else {
       setErrorMsg(true);
     }
@@ -61,7 +72,12 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
 
         {!unlocked ? (
           <form onSubmit={handleVerify} className="flex flex-col gap-4">
-            <p className="text-sm text-slate-600">{t(UI_TEXT.parents.gateSub, lang)}</p>
+            <p className="text-sm text-slate-600">
+              {t(
+                purpose === 'rewarded' ? UI_TEXT.parents.rewardedGateSub : UI_TEXT.parents.gateSub,
+                lang
+              )}
+            </p>
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-center">
               <div className="text-3xl font-extrabold text-slate-900 tabular-nums tracking-wide" dir="ltr">
                 {challenge.a} × {challenge.b} = ?

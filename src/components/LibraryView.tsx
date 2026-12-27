@@ -6,7 +6,7 @@ import {
   HelpCircle,
   Lock,
   Search,
-  Shield,
+  ShieldCheck,
   Star,
   Volume2,
 } from 'lucide-react';
@@ -27,13 +27,15 @@ import {
   UserProgress,
 } from '../types/app';
 import { speakWord } from '../utils/audio';
+import { getRewardedState } from '../utils/rewardedUnlock';
 
 interface LibraryViewProps {
   settings: ParentalSettings;
   progress: UserProgress;
   onSelectPage: (page: ColoringPage, mode: StudioMode) => void;
   onOpenGuide?: () => void;
-  onOpenParentsStore?: () => void;
+  /** Opens the parental gate for the optional rewarded-ad unlock. */
+  onOpenRewardedUnlock?: () => void;
 }
 
 const ALL_CATEGORY_IDS = Object.keys(CATEGORY_LABELS) as CategoryId[];
@@ -44,7 +46,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   progress,
   onSelectPage,
   onOpenGuide,
-  onOpenParentsStore,
+  onOpenRewardedUnlock,
 }) => {
   const lang: Language = settings.language;
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategoryId>('all');
@@ -56,6 +58,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const stats = useMemo(() => getUnlockStats(progress), [progress]);
   const nextMilestone = useMemo(() => nextStarMilestone(progress.stars), [progress.stars]);
   const unlockedPct = Math.round((stats.totalAvailable / stats.totalPages) * 100);
+  const rewarded = getRewardedState(progress, Date.now());
 
   // Reset pagination whenever filters change
   useEffect(() => {
@@ -166,7 +169,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
         {/* 500-Page Unlock Progress Counter Strip */}
         <div className="pt-5 border-t border-slate-100 flex flex-col gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-4 py-3">
               <div className="text-[11px] font-semibold text-slate-500">
                 {t(UI_TEXT.library.freeLabel, lang)}
@@ -194,12 +197,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenParentsStore}
-              disabled={!onOpenParentsStore || stats.remainingLocked === 0}
-              className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 px-4 py-3 text-start transition-transform enabled:active:scale-[0.98] enabled:cursor-pointer disabled:cursor-default"
-            >
+            <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 px-4 py-3 text-start">
               <div className="text-[11px] font-semibold text-indigo-800">
                 {t(UI_TEXT.library.lockedRemainingLabel, lang)}
               </div>
@@ -207,16 +205,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>{stats.remainingLocked}</span>
               </div>
-            </button>
-
-            <div className="rounded-2xl bg-slate-50 border border-slate-200/80 px-4 py-3 col-span-2 lg:col-span-1">
-              <div className="text-[11px] font-semibold text-slate-500">
-                {t(UI_TEXT.library.purchasedLabel, lang)}
-              </div>
-              <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-                {stats.purchasedPages}
-              </div>
             </div>
+
           </div>
 
           {/* Star milestone progress: next +10 free pages */}
@@ -259,16 +249,45 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     : 'Amazing! Every drawing is open.'}
               </p>
             )}
-            {onOpenParentsStore && !stats.allUnlocked && (
-              <button
-                onClick={onOpenParentsStore}
-                className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold flex items-center gap-1.5 hover:bg-amber-100 transition-colors"
-              >
-                <Shield className="w-4 h-4" />
-                <span>{t(UI_TEXT.library.parentsPacks, lang)}</span>
-              </button>
-            )}
           </div>
+
+          {onOpenRewardedUnlock && !stats.allUnlocked && (
+            <div className="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+              <button
+                onClick={onOpenRewardedUnlock}
+                disabled={!rewarded.canWatch}
+                className="min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 px-4 shrink-0"
+              >
+                <ShieldCheck className="w-5 h-5 shrink-0" />
+                <span>
+                  {lang === 'ar'
+                    ? 'للوالدين: افتح 10 رسومات بمشاهدة إعلان'
+                    : lang === 'fr'
+                      ? 'Parents : ouvrir 10 dessins en regardant une publicité'
+                      : 'For parents: open 10 drawings by watching an ad'}
+                </span>
+              </button>
+              <p className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                {rewarded.reason === 'daily-cap'
+                  ? lang === 'ar'
+                    ? 'وصلتم لحد اليوم (3). النجوم تبقى متاحة دائماً.'
+                    : lang === 'fr'
+                      ? "Limite du jour atteinte (3). Les étoiles restent toujours disponibles."
+                      : "Today's limit is reached (3). Stars always remain available."
+                  : rewarded.reason === 'cooldown'
+                    ? lang === 'ar'
+                      ? `يمكن المحاولة بعد ${rewarded.cooldownMinutesLeft} دقيقة. باقي اليوم: ${rewarded.remainingToday} من 3`
+                      : lang === 'fr'
+                        ? `Réessayez dans ${rewarded.cooldownMinutesLeft} min. Restant aujourd'hui : ${rewarded.remainingToday} sur 3`
+                        : `Try again in ${rewarded.cooldownMinutesLeft} min. Left today: ${rewarded.remainingToday} of 3`
+                    : lang === 'ar'
+                      ? `اختياري للوالدين فقط، بعد بوابة الأهل. باقي اليوم: ${rewarded.remainingToday} من 3`
+                      : lang === 'fr'
+                        ? `Optionnel, réservé aux parents après le contrôle parental. Restant aujourd'hui : ${rewarded.remainingToday} sur 3`
+                        : `Optional, for parents only, after the parental gate. Left today: ${rewarded.remainingToday} of 3`}
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex-1 flex items-center gap-3">
