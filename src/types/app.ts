@@ -75,12 +75,15 @@ export interface UserProgress {
   categoriesExplored: CategoryId[];
   freeDrawCount: number;
   unlockedBadgeIds: string[];
-  unlockedPageIds: string[]; // Legacy pages opened before the stars/packs update (stay open forever)
-  purchasedProductIds: string[]; // Google Play product ids owned (pack_25, all_pages_no_ads, ...)
+  unlockedPageIds: string[]; // Legacy pages opened before the stars update (stay open forever)
   rewardedQuizKeys: string[]; // Quiz/match rounds already rewarded with a star (anti-farm)
   lastFreeDrawStarDate: string; // YYYY-MM-DD of the last free-draw star (max 1/day)
   freeDrawStarsEarned: number; // Total free-draw stars ever earned (sanity clamp)
-  adsWatchedCount: number; // Legacy field from the old version, kept for stored-data compatibility
+  adsWatchedCount: number; // Total rewarded ads watched (also legacy-compatible)
+  rewardedUnlockedPages: number; // Pages opened via parent-gated rewarded ads
+  rewardedAdDate: string; // YYYY-MM-DD of the rewarded daily-cap counter
+  rewardedAdsToday: number; // Rewarded unlocks used on rewardedAdDate (max 3)
+  lastRewardedAdAt: number; // Epoch ms of last rewarded grant (10-min cooldown)
   redeemedRewardTokens: string[]; // Legacy field from the old version, kept for stored-data compatibility
 }
 
