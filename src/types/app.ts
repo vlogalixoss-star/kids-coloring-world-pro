@@ -71,6 +71,7 @@ export interface Badge {
 export interface UserProgress {
   stars: number;
   completedPageIds: string[];
+  lockedCompletedPageIds: string[]; // Fully colored pages, locked so the child moves on (parent can reset)
   quizzesCompleted: number;
   categoriesExplored: CategoryId[];
   freeDrawCount: number;
