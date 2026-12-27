@@ -14,6 +14,7 @@
  *  3) بدّل هاد الملف كاملاً بنسخة فيها الأرقام الحقيقية ديالك:
  *     - ADMOB_BANNER_UNIT_ID
  *     - ADMOB_INTERSTITIAL_UNIT_ID
+ *     - ADMOB_REWARDED_UNIT_ID
  *     - ADMOB_IS_TESTING = false
  *  4) بدّل حتى رقم التطبيق (App ID) في:
  *     android/app/src/main/AndroidManifest.xml
@@ -36,6 +37,9 @@ export const ADMOB_INTERSTITIAL_UNIT_ID = 'ca-app-pub-3940256099942544/103317371
  */
 export const ADMOB_APP_ID_TEST = 'ca-app-pub-3940256099942544~3347511713';
 
+/** Google official TEST rewarded unit ID. Replace with the real Kids Coloring rewarded ID before production. */
+export const ADMOB_REWARDED_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
+
 /** true = test ads. Set to false ONLY together with the real unit IDs above. */
 export const ADMOB_IS_TESTING = true;
 
@@ -48,45 +52,19 @@ export const ADMOB_IS_TESTING = true;
 export const INTERSTITIAL_EVERY_N_COMPLETIONS = 3;
 export const INTERSTITIAL_MIN_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes
 
-/** Star milestones: 1 star per completed drawing (or quiz). Every 20 stars unlocks +3 pages.
- * Deliberately slow: free star pages are a small encouragement, packs are the shortcut. */
-export const STAR_FIRST_MILESTONE = 20; // 20 completed drawings/quizzes (1 star each)
-export const STAR_MILESTONE_STEP = 20; // every 20 more stars
-export const STAR_UNLOCK_BATCH_PAGES = 3;
-
-export type ProductId = 'pack_25' | 'pack_50' | 'pack_150' | 'pack_175' | 'all_pages_no_ads';
-
-export interface PackDefinition {
-  id: ProductId;
-  /** Pages this pack adds (0 for the all-pages pack, which unlocks everything). */
-  pages: number;
-  /** Removes banner + interstitial forever. */
-  removesAds: boolean;
-  /**
-   * Fallback label ONLY, shown when Google Play has not returned a localized
-   * price yet. The real price is the one configured in Play Console and
-   * returned by Play at runtime — it is never charged from this value.
-   */
-  fallbackPriceLabel: string;
-}
+/** Star milestones: 1 star per completed drawing (or quiz). Every 5 stars unlocks +10 pages.
+ * Stars are the only unlock path (no purchases): 200 stars open all 400 locked pages. */
+export const STAR_FIRST_MILESTONE = 5; // 5 completed drawings/quizzes (1 star each)
+export const STAR_MILESTONE_STEP = 5; // every 5 more stars
+export const STAR_UNLOCK_BATCH_PAGES = 10;
 
 /**
- * Product IDs must match Play Console exactly.
- * 25 + 50 + 150 + 175 = 400 locked pages (500 total − 100 free).
- * Prices to configure in Play Console (USD base):
- * pack_25 $0.99 · pack_50 $1.49 · pack_150 $2.99 · pack_175 $3.99 ·
- * all_pages_no_ads $6.30
+ * Optional parent-gated rewarded-ad unlock (extra path; stars unchanged):
+ * a parent passes the math gate, watches one rewarded ad, and +10 pages
+ * open. Hard caps: max 3 rewarded unlocks per day, at least 10 minutes
+ * between rewarded ads. Pages are granted only on the SDK reward callback.
  */
-export const PACKS: PackDefinition[] = [
-  { id: 'pack_25', pages: 25, removesAds: false, fallbackPriceLabel: '$0.99' },
-  { id: 'pack_50', pages: 50, removesAds: false, fallbackPriceLabel: '$1.49' },
-  { id: 'pack_150', pages: 150, removesAds: false, fallbackPriceLabel: '$2.99' },
-  { id: 'pack_175', pages: 175, removesAds: false, fallbackPriceLabel: '$3.99' },
-  { id: 'all_pages_no_ads', pages: 0, removesAds: true, fallbackPriceLabel: '$6.30' },
-];
+export const REWARDED_UNLOCK_PAGES = 10;
+export const REWARDED_MAX_PER_DAY = 3;
+export const REWARDED_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
 
-export const ALL_PRODUCT_IDS: ProductId[] = PACKS.map((p) => p.id);
-
-export function isKnownProductId(id: string): id is ProductId {
-  return (ALL_PRODUCT_IDS as string[]).includes(id);
-}
