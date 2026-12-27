@@ -8,6 +8,7 @@ import {
   starUnlockedPages,
 } from './utils/entitlements';
 import { applyRewardedUnlock, getRewardedState } from './utils/rewardedUnlock';
+import { findNextPlayablePage } from './utils/completion';
 import {
   hideBanner,
   initializeAds,
@@ -33,12 +34,16 @@ import {
   UserProgress,
 } from './types/app';
 import {
+  deleteAutoDrafts,
   hasSeenOnboarding,
   loadProgress,
   loadSettings,
   markOnboardingSeen,
+  isPageLockedCompleted,
   recordArtworkCompletion,
+  recordPageFullyCompleted,
   recordQuizSuccess,
+  resetLockedCompletedPages,
   willEarnStar,
   saveProgress,
   saveSettings,
@@ -63,6 +68,7 @@ export default function App() {
   const [rewardedGateOpen, setRewardedGateOpen] = useState(false);
   const [rewardedBusy, setRewardedBusy] = useState(false);
   const [rewardedMessage, setRewardedMessage] = useState<string | null>(null);
+  const [completedMessage, setCompletedMessage] = useState<string | null>(null);
   const [starCelebration, setStarCelebration] = useState<number | null>(null);
   const savedInStudioRef = useRef(false);
   const prevStarUnlockedRef = useRef<number | null>(null);
@@ -202,11 +208,54 @@ export default function App() {
     }
   };
 
+  // Picture fully colored: lock it, award its single star if not earned
+  // yet, and remember a save happened so the interstitial break logic
+  // behaves exactly as after a manual save.
+  const handlePageFullyCompleted = (
+    pageId: string,
+    category: ColoringPage['category']
+  ): { starEarned: boolean } => {
+    savedInStudioRef.current = true;
+    const result = recordPageFullyCompleted(progress, pageId, category);
+    setProgress(result.progress);
+    return { starEarned: result.starEarned };
+  };
+
+  // From the celebration overlay: open the next unlocked picture that is
+  // not completed-locked (skipping locked and completed ones, wrapping
+  // around). Returns false when none is left.
+  const openNextPicture = (): boolean => {
+    const currentId = studioSession.page?.id;
+    if (!currentId) return false;
+    const next = findNextPlayablePage(
+      ALL_COLORING_PAGES,
+      currentId,
+      (id) => isPageUnlockedForProgress(id, progress),
+      progress.lockedCompletedPageIds || []
+    );
+    if (!next) return false;
+    savedInStudioRef.current = false;
+    setStudioSession({ open: true, page: next, mode: 'normal', artwork: null });
+    return true;
+  };
+
+  // Parent-only reset behind the parental gate. Drafts of the
+  // reopened pages are cleared too, so recoloring starts blank;
+  // gallery artwork and stars are kept.
+  const handleResetCompleted = () => {
+    void deleteAutoDrafts(progress.lockedCompletedPageIds || []);
+    setProgress((prev) => resetLockedCompletedPages(prev));
+  };
+
   const handleQuizSuccess = (quizKey: string) => {
     setProgress((prev) => recordQuizSuccess(prev, quizKey));
   };
 
   const openPageInStudio = (page: ColoringPage, mode: StudioMode) => {
+    if (isPageLockedCompleted(progress, page.id)) {
+      setCompletedMessage(t(UI_TEXT.library.completedLockedMessage, lang));
+      return;
+    }
     if (!isPageUnlockedForProgress(page.id, progress)) {
       setLockedModalOpen(true);
       return;
@@ -226,6 +275,12 @@ export default function App() {
       artwork.pageId === 'freedraw'
         ? null
         : ALL_COLORING_PAGES.find((p) => p.id === artwork.pageId) || null;
+    if (matchedPage && isPageLockedCompleted(progress, matchedPage.id)) {
+      // Saved artwork stays viewable in the gallery, but a completed
+      // picture cannot be reopened for recoloring.
+      setCompletedMessage(t(UI_TEXT.library.completedLockedMessage, lang));
+      return;
+    }
     if (matchedPage && !isPageUnlockedForProgress(matchedPage.id, progress)) {
       setLockedModalOpen(true);
       return;
@@ -364,10 +419,22 @@ export default function App() {
         </div>
       )}
 
+      {completedMessage !== null && (
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-4">
+          <button
+            onClick={() => setCompletedMessage(null)}
+            className="w-full rounded-2xl bg-indigo-600 text-white font-extrabold text-sm sm:text-base px-4 py-3 shadow-md"
+          >
+            {completedMessage}
+          </button>
+        </div>
+      )}
+
       {/* Main Content Container */}
       <main className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 ${bannerShouldShow ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10'}`}>
         {studioSession.open ? (
           <ColoringStudio
+            key={`${studioSession.page?.id || 'freedraw'}-${studioSession.artwork?.id || 'new'}`}
             page={studioSession.page}
             initialMode={studioSession.mode}
             existingArtwork={studioSession.artwork}
@@ -386,6 +453,8 @@ export default function App() {
               }
             }}
             onSavedSuccess={handleSavedArtwork}
+            onPageFullyCompleted={handlePageFullyCompleted}
+            onNextPicture={openNextPicture}
           />
         ) : activeTab === 'library' ? (
           <LibraryView
@@ -479,6 +548,8 @@ export default function App() {
         <ParentalGateModal
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
+          completedLockedCount={(progress.lockedCompletedPageIds || []).length}
+          onResetCompleted={handleResetCompleted}
           onOpenGuide={() => {
             setShowParentalGate(false);
             setShowOnboarding(true);
