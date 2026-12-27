@@ -78,6 +78,17 @@ export const UI_TEXT = {
     starBadge: { ar: 'تفتح بالنجوم', fr: 'Par les étoiles', en: 'Opens with stars' },
     freeBadge: { ar: 'مجانية', fr: 'Gratuit', en: 'Free' },
     showMore: { ar: 'عرض المزيد', fr: 'Voir plus', en: 'Load More' },
+    completedLockedBadge: { ar: 'أكملتها ✓', fr: 'Terminé ✓', en: 'Completed ✓' },
+    completedLockedButton: {
+      ar: 'أكملت هذه الرسمة، اختر رسمة أخرى 🎨',
+      fr: 'Dessin terminé, choisis-en un autre 🎨',
+      en: 'You finished this one, pick another 🎨',
+    },
+    completedLockedMessage: {
+      ar: 'أحسنت! أكملت هذه الرسمة من قبل وهي مقفلة الآن. اختر رسمة جديدة واستمر يا بطل!',
+      fr: 'Bravo ! Tu as déjà terminé ce dessin, il est verrouillé. Choisis un nouveau dessin et continue, champion !',
+      en: 'Well done! You already finished this drawing and it is locked now. Pick a new one and keep going, champion!',
+    },
     showingOf: { ar: 'عرض', fr: 'Affichage', en: 'Showing' },
   },
   studio: {
@@ -150,6 +161,28 @@ export const UI_TEXT = {
       ar: 'اختر الرقم ثم اضغط داخل المساحة المطابقة:',
       fr: 'Choisis un numéro puis touche la zone correspondante :',
       en: 'Pick a number and tap inside the matching area:',
+    },
+  },
+  completion: {
+    slogans: [
+      { ar: 'استمر يا بطل! 🏆', fr: 'Continue, champion ! 🏆', en: 'Keep going, champion! 🏆' },
+      { ar: 'أحسنت يا فنان! 🎨', fr: 'Bravo, artiste ! 🎨', en: 'Well done, artist! 🎨' },
+      { ar: 'رائع! أكملت الصورة ⭐', fr: 'Super ! Dessin terminé ⭐', en: 'Amazing! You finished the picture ⭐' },
+      { ar: 'عمل مدهش يا بطل! 🌟', fr: 'Travail incroyable, champion ! 🌟', en: 'Incredible work, champion! 🌟' },
+      { ar: 'أنت نجم التلوين! ✨', fr: 'Tu es une star du coloriage ! ✨', en: 'You are a coloring star! ✨' },
+    ],
+    subtitle: {
+      ar: 'لقد لوّنت الصورة كاملة وحفظناها في معرضك. هذه الرسمة أصبحت مقفلة، هيا إلى رسمة جديدة!',
+      fr: 'Tu as colorié tout le dessin, il est enregistré dans ta galerie. Ce dessin est maintenant verrouillé, au suivant !',
+      en: 'You colored the whole picture and we saved it in your gallery. This drawing is locked now, on to a new one!',
+    },
+    starEarned: { ar: 'حصلت على نجمة جديدة ⭐', fr: 'Tu as gagné une étoile ⭐', en: 'You earned a new star ⭐' },
+    nextPicture: { ar: 'الصورة التالية ➡️', fr: 'Dessin suivant ➡️', en: 'Next picture ➡️' },
+    backToLibrary: { ar: 'رجوع للمكتبة', fr: 'Retour à la bibliothèque', en: 'Back to library' },
+    noNextPicture: {
+      ar: 'أكملت كل الرسومات المتاحة! ارجع للمكتبة واجمع النجوم لتفتح رسومات جديدة.',
+      fr: 'Tu as terminé tous les dessins disponibles ! Retourne à la bibliothèque et gagne des étoiles pour en ouvrir de nouveaux.',
+      en: 'You finished every available drawing! Go back to the library and earn stars to open new ones.',
     },
   },
   learn: {
@@ -262,6 +295,41 @@ export const UI_TEXT = {
       ar: 'أول 100 رسمة مجانية · كل 5 نجوم تفتح 10 رسومات · للوالدين إعلان اختياري بمكافأة (3 في اليوم كحد أقصى) · بلا مشتريات',
       fr: '100 dessins gratuits · toutes les 5 étoiles ouvrent 10 dessins · publicité récompensée optionnelle pour les parents (max 3/jour) · aucun achat',
       en: 'First 100 pages free · every 5 stars opens 10 pages · optional parent rewarded ad (max 3/day) · no purchases',
+    },
+    resetCompletedTitle: {
+      ar: 'إعادة فتح الرسومات المكتملة',
+      fr: 'Rouvrir les dessins terminés',
+      en: 'Reopen completed drawings',
+    },
+    resetCompletedBody: {
+      ar: 'الرسومات التي أكملها الطفل تصبح مقفلة ليتقدم إلى رسومات جديدة. يمكنكم هنا إعادة فتحها كلها للتلوين من جديد، دون فقدان النجوم أو الأعمال المحفوظة.',
+      fr: "Les dessins terminés par l'enfant se verrouillent pour l'encourager à avancer. Vous pouvez ici tous les rouvrir, sans perdre les étoiles ni les œuvres enregistrées.",
+      en: 'Drawings your child finishes become locked so they move on to new ones. Here you can reopen them all for coloring again, without losing stars or saved artwork.',
+    },
+    resetCompletedButton: {
+      ar: 'إعادة فتح كل الرسومات المكتملة',
+      fr: 'Rouvrir tous les dessins terminés',
+      en: 'Reopen all completed drawings',
+    },
+    resetCompletedConfirm: {
+      ar: 'هل أنتم متأكدون؟ ستُفتح كل الرسومات المكتملة من جديد.',
+      fr: 'Êtes-vous sûr ? Tous les dessins terminés seront rouverts.',
+      en: 'Are you sure? All completed drawings will be reopened.',
+    },
+    resetCompletedYes: {
+      ar: 'نعم، أعد فتحها',
+      fr: 'Oui, les rouvrir',
+      en: 'Yes, reopen them',
+    },
+    resetCompletedDone: {
+      ar: 'تم! كل الرسومات المكتملة مفتوحة من جديد.',
+      fr: 'Fait ! Tous les dessins terminés sont rouverts.',
+      en: 'Done! All completed drawings are open again.',
+    },
+    resetCompletedNone: {
+      ar: 'لا توجد رسومات مكتملة مقفلة حالياً.',
+      fr: 'Aucun dessin terminé verrouillé pour le moment.',
+      en: 'There are no locked completed drawings right now.',
     },
     showGuide: {
       ar: 'إعادة عرض دليل الاستخدام',
