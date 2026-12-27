@@ -9,8 +9,8 @@ export const FREE_PAGES_LIMIT = 100;
 export const ALL_COLORING_PAGES: ColoringPage[] = [
   ...PAGES_PART_1, // 1..50 (FREE)
   ...PAGES_PART_2, // 51..100 (FREE)
-  ...PAGES_PART_3, // 101..150 (LOCKED — opened by star milestones or parent packs)
-  ...PAGES_PART_4, // 151..500 (LOCKED — opened by star milestones or parent packs)
+  ...PAGES_PART_3, // 101..150 (LOCKED — opened by star milestones)
+  ...PAGES_PART_4, // 151..500 (LOCKED — opened by star milestones)
 ];
 
 export const TOTAL_LOCKED_POOL = Math.max(0, ALL_COLORING_PAGES.length - FREE_PAGES_LIMIT);
