@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Award, BookOpen, Brush, GraduationCap, Image as ImageIcon, Shield } from 'lucide-react';
 import { ALL_COLORING_PAGES } from './data/coloringPages';
-import { ProductId } from './config/monetization';
 import { LockedPageModal } from './components/LockedPageModal';
-import { ParentStoreModal } from './components/ParentStoreModal';
 import {
-  hasNoAds,
+  getUnlockStats,
   isPageUnlockedForProgress,
   starUnlockedPages,
 } from './utils/entitlements';
+import { applyRewardedUnlock, getRewardedState } from './utils/rewardedUnlock';
 import {
   hideBanner,
   initializeAds,
   maybeShowInterstitialAfterCompletion,
+  prepareRewardedAd,
   showLibraryBanner,
+  showRewardedAdForUnlock,
 } from './utils/adsService';
-import { fetchOwnedProductIds } from './utils/purchasesService';
 import { ColoringStudio } from './components/ColoringStudio';
 import { GalleryView } from './components/GalleryView';
 import { LearnView } from './components/LearnView';
@@ -37,10 +37,10 @@ import {
   loadProgress,
   loadSettings,
   markOnboardingSeen,
-  applyOwnedProductIds,
   recordArtworkCompletion,
   recordQuizSuccess,
   willEarnStar,
+  saveProgress,
   saveSettings,
 } from './utils/storage';
 
@@ -60,7 +60,9 @@ export default function App() {
   const [showParentalGate, setShowParentalGate] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasSeenOnboarding());
   const [lockedModalOpen, setLockedModalOpen] = useState(false);
-  const [storeOpen, setStoreOpen] = useState(false);
+  const [rewardedGateOpen, setRewardedGateOpen] = useState(false);
+  const [rewardedBusy, setRewardedBusy] = useState(false);
+  const [rewardedMessage, setRewardedMessage] = useState<string | null>(null);
   const [starCelebration, setStarCelebration] = useState<number | null>(null);
   const savedInStudioRef = useRef(false);
   const prevStarUnlockedRef = useRef<number | null>(null);
@@ -73,33 +75,27 @@ export default function App() {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
   }, [lang, isRtl]);
 
-  const adsRemoved = hasNoAds(progress);
   // Banner on all five tabs (library, free draw, learn, gallery, rewards).
   // Hidden only while coloring a library page (accidental-tap protection),
-  // while any modal/gate is open, during onboarding, and forever once the
-  // all-pages + no-ads pack is owned.
+  // while any modal/gate is open, and during onboarding.
   const bannerShouldShow =
-    !adsRemoved &&
     (!studioSession.open || studioSession.mode === 'freedraw') &&
     !showOnboarding &&
-    !storeOpen &&
     !lockedModalOpen &&
-    !showParentalGate;
+    !showParentalGate &&
+    !rewardedGateOpen &&
+    !rewardedBusy;
 
-  // Initialize AdMob (child-directed, non-personalized) and reconcile
-  // Google Play entitlements once on launch. On web both are no-ops.
+  // Initialize AdMob (child-directed, non-personalized) once on launch.
+  // On web this is a no-op.
   useEffect(() => {
     void initializeAds();
-    let cancelled = false;
-    void fetchOwnedProductIds().then((owned) => {
-      if (!cancelled && owned !== null) {
-        setProgress((prev) => applyOwnedProductIds(prev, owned));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  // Preload the optional rewarded ad only when a locked page is tapped.
+  useEffect(() => {
+    if (lockedModalOpen) void prepareRewardedAd();
+  }, [lockedModalOpen]);
 
   // Small bottom banner above the mobile bottom navigation (56px) so it
   // never covers the tab buttons.
@@ -144,8 +140,66 @@ export default function App() {
     return starEarned;
   };
 
-  const handleEntitlementsChanged = (ownedIds: ProductId[]) => {
-    setProgress((prev) => applyOwnedProductIds(prev, ownedIds));
+  // Optional parent-gated rewarded unlock. The math gate always comes
+  // first; pages are granted only on the SDK reward callback, with hard
+  // daily/cooldown caps enforced in rewardedUnlock.ts.
+  const openRewardedGate = () => {
+    if (rewardedBusy) return;
+    if (getUnlockStats(progress).allUnlocked) return;
+    if (!getRewardedState(progress, Date.now()).canWatch) return;
+    setRewardedMessage(null);
+    setLockedModalOpen(false);
+    setRewardedGateOpen(true);
+    void prepareRewardedAd();
+  };
+
+  const handleRewardedGatePassed = async () => {
+    setRewardedGateOpen(false);
+    if (rewardedBusy) return;
+    setRewardedBusy(true);
+    try {
+      const result = await showRewardedAdForUnlock();
+      if (result === 'rewarded') {
+        const remainingLocked = getUnlockStats(progress).remainingLocked;
+        const grant = applyRewardedUnlock(progress, Date.now(), remainingLocked);
+        if (grant.granted > 0) {
+          setProgress(saveProgress(grant.progress));
+          setRewardedMessage(
+            lang === 'ar'
+              ? `شكراً! تفتحات ${grant.granted} رسومات جديدة 🎨`
+              : lang === 'fr'
+                ? `Merci ! ${grant.granted} nouveaux dessins sont ouverts 🎨`
+                : `Thank you! ${grant.granted} new drawings are open 🎨`
+          );
+        } else {
+          setRewardedMessage(
+            lang === 'ar'
+              ? 'كل الرسومات مفتوحة أصلاً، استمتعوا بالتلوين!'
+              : lang === 'fr'
+                ? 'Tous les dessins sont déjà ouverts, bon coloriage !'
+                : 'Every drawing is already open, happy coloring!'
+          );
+        }
+      } else if (result === 'dismissed') {
+        setRewardedMessage(
+          lang === 'ar'
+            ? 'لا بأس، ما تفتح حتى رسمة. التلوين والنجوم يبقاو متاحين دائماً.'
+            : lang === 'fr'
+              ? "Pas de souci, aucun dessin n'a été ouvert. Le coloriage et les étoiles restent toujours disponibles."
+              : 'No problem, nothing was opened. Coloring and stars always remain available.'
+        );
+      } else {
+        setRewardedMessage(
+          lang === 'ar'
+            ? 'الإعلان ما متاحش دابا، حاولو من بعد. التلوين والنجوم يبقاو متاحين.'
+            : lang === 'fr'
+              ? "La publicité n'est pas disponible pour le moment, réessayez plus tard. Le coloriage et les étoiles restent disponibles."
+              : 'The ad is not available right now, please try later. Coloring and stars remain available.'
+        );
+      }
+    } finally {
+      setRewardedBusy(false);
+    }
   };
 
   const handleQuizSuccess = (quizKey: string) => {
@@ -299,6 +353,17 @@ export default function App() {
         </div>
       )}
 
+      {rewardedMessage !== null && (
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pt-4">
+          <button
+            onClick={() => setRewardedMessage(null)}
+            className="w-full rounded-2xl bg-emerald-600 text-white font-extrabold text-sm sm:text-base px-4 py-3 shadow-md tabular-nums"
+          >
+            {rewardedMessage}
+          </button>
+        </div>
+      )}
+
       {/* Main Content Container */}
       <main className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 ${bannerShouldShow ? 'pb-40 md:pb-28' : 'pb-24 md:pb-10'}`}>
         {studioSession.open ? (
@@ -313,9 +378,8 @@ export default function App() {
               setStudioSession({ open: false, page: null, mode: 'normal', artwork: null });
               if (activeTab === 'freedraw') setActiveTab('library');
               // Natural break only: finished a page and returning to the
-              // library. Frequency-capped inside the ads service, and
-              // never when the no-ads pack is owned.
-              if (finishedAPage && !adsRemoved) {
+              // library. Frequency-capped inside the ads service.
+              if (finishedAPage) {
                 window.setTimeout(() => {
                   void maybeShowInterstitialAfterCompletion();
                 }, 600);
@@ -329,7 +393,7 @@ export default function App() {
             progress={progress}
             onSelectPage={openPageInStudio}
             onOpenGuide={() => setShowOnboarding(true)}
-            onOpenParentsStore={() => setStoreOpen(true)}
+            onOpenRewardedUnlock={openRewardedGate}
           />
         ) : activeTab === 'learn' ? (
           <LearnView
@@ -435,26 +499,25 @@ export default function App() {
         />
       )}
 
-      {/* Locked page: free star path + neutral parents-area entry (no prices) */}
+      {/* Locked page: free star path first, optional parent rewarded ad */}
       {lockedModalOpen && (
         <LockedPageModal
           lang={lang}
           progress={progress}
-          onOpenParentsArea={() => {
-            setLockedModalOpen(false);
-            setStoreOpen(true);
-          }}
           onClose={() => setLockedModalOpen(false)}
+          onParentRewarded={openRewardedGate}
+          rewardedBusy={rewardedBusy}
         />
       )}
 
-      {/* Parents-only store (parent gate first, real Google Play purchases) */}
-      {storeOpen && (
-        <ParentStoreModal
-          lang={lang}
-          progress={progress}
-          onEntitlementsChanged={handleEntitlementsChanged}
-          onClose={() => setStoreOpen(false)}
+      {/* Parental gate for the optional rewarded-ad unlock */}
+      {rewardedGateOpen && (
+        <ParentalGateModal
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          purpose="rewarded"
+          onGatePassed={() => void handleRewardedGatePassed()}
+          onClose={() => setRewardedGateOpen(false)}
         />
       )}
     </div>
