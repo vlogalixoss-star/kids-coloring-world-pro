@@ -8,6 +8,3 @@ project(':capacitor-community-admob').projectDir = new File('../node_modules/@ca
 
 include ':capgo-capacitor-speech-synthesis'
 project(':capgo-capacitor-speech-synthesis').projectDir = new File('../node_modules/@capgo/capacitor-speech-synthesis/android')
-
-include ':capgo-native-purchases'
-project(':capgo-native-purchases').projectDir = new File('../node_modules/@capgo/native-purchases/android')
