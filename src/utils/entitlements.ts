@@ -1,19 +1,18 @@
 import {
-  PACKS,
   STAR_FIRST_MILESTONE,
   STAR_MILESTONE_STEP,
   STAR_UNLOCK_BATCH_PAGES,
-  isKnownProductId,
 } from '../config/monetization';
 import { ALL_COLORING_PAGES, FREE_PAGES_LIMIT, PAGE_INDEX_MAP } from '../data/coloringPages';
 import { UserProgress } from '../types/app';
 
 /**
  * Unlock model (count-based, sequential):
- *   total unlocked = 100 free + star-unlocked + purchased pack pages,
+ *   total unlocked = 100 free + star-unlocked + rewarded-unlocked,
  *   capped at the total number of pages (500).
- * Pages open in order: buying pack_25 opens pages 101–125, and so on.
- * The all_pages_no_ads pack opens everything and removes ads.
+ * Pages open in order as star milestones are reached (every 5 stars = +10),
+ * or when a parent optionally watches a rewarded ad (+10, capped daily).
+ * There are no purchases.
  * Pages a child had already opened with the old system (legacy
  * unlockedPageIds) stay open forever, even if they sit beyond the count.
  */
@@ -67,31 +66,17 @@ export function nextStarMilestone(stars: number): NextStarMilestone | null {
   };
 }
 
-/** Valid purchased product ids stored on the progress (unknown ids are ignored). */
-export function ownedProductIds(progress: UserProgress): string[] {
-  return Array.from(new Set((progress.purchasedProductIds || []).filter(isKnownProductId)));
+/** Pages opened through parent-gated rewarded ads. */
+export function rewardedUnlockedPages(progress: UserProgress): number {
+  return Math.min(TOTAL_LOCKED_PAGES, Math.max(0, progress.rewardedUnlockedPages || 0));
 }
 
-export function hasAllPagesPack(progress: UserProgress): boolean {
-  return ownedProductIds(progress).includes('all_pages_no_ads');
-}
-
-/** True when ads must never be shown (all-pages + no-ads pack owned). */
-export function hasNoAds(progress: UserProgress): boolean {
-  return hasAllPagesPack(progress);
-}
-
-/** Pages added by purchased packs (excluding the all-pages pack). */
-export function purchasedPackPages(progress: UserProgress): number {
-  const owned = new Set(ownedProductIds(progress));
-  return PACKS.filter((p) => owned.has(p.id)).reduce((sum, p) => sum + p.pages, 0);
-}
-
-/** Total pages available to the child right now (100 free + stars + packs, cap 500). */
+/** Total pages available now (100 free + stars + rewarded, cap 500). */
 export function totalUnlockedCount(progress: UserProgress): number {
-  if (hasAllPagesPack(progress)) return TOTAL_PAGES;
-  const bonus = starUnlockedPages(progress.stars) + purchasedPackPages(progress);
-  return Math.min(TOTAL_PAGES, FREE_PAGES_LIMIT + bonus);
+  return Math.min(
+    TOTAL_PAGES,
+    FREE_PAGES_LIMIT + starUnlockedPages(progress.stars) + rewardedUnlockedPages(progress)
+  );
 }
 
 export function isPageUnlockedForProgress(pageId: string, progress: UserProgress): boolean {
@@ -106,11 +91,10 @@ export interface UnlockStats {
   totalPages: number;
   freeCount: number;
   starUnlocked: number;
-  purchasedPages: number;
+  rewardedUnlocked: number;
   totalAvailable: number;
   remainingLocked: number;
   allUnlocked: boolean;
-  noAds: boolean;
 }
 
 export function getUnlockStats(progress: UserProgress): UnlockStats {
@@ -119,12 +103,9 @@ export function getUnlockStats(progress: UserProgress): UnlockStats {
     totalPages: TOTAL_PAGES,
     freeCount: FREE_PAGES_LIMIT,
     starUnlocked: starUnlockedPages(progress.stars),
-    purchasedPages: hasAllPagesPack(progress)
-      ? TOTAL_LOCKED_PAGES
-      : purchasedPackPages(progress),
+    rewardedUnlocked: rewardedUnlockedPages(progress),
     totalAvailable,
     remainingLocked: Math.max(0, TOTAL_PAGES - totalAvailable),
     allUnlocked: totalAvailable >= TOTAL_PAGES,
-    noAds: hasNoAds(progress),
   };
 }

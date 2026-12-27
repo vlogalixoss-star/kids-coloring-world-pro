@@ -4,10 +4,12 @@ import {
   BannerAdPosition,
   BannerAdSize,
   MaxAdContentRating,
+  RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import {
   ADMOB_BANNER_UNIT_ID,
   ADMOB_INTERSTITIAL_UNIT_ID,
+  ADMOB_REWARDED_UNIT_ID,
   ADMOB_IS_TESTING,
   INTERSTITIAL_EVERY_N_COMPLETIONS,
   INTERSTITIAL_MIN_INTERVAL_MS,
@@ -21,6 +23,8 @@ import {
  * - Banner: small, bottom of the library/home screen only.
  * - Interstitial: only at a natural break (finished a page, back to the
  *   library), frequency-capped, never on app open, never while coloring.
+ * - Rewarded: optional, parent-gated only, daily/cooldown capped in
+ *   rewardedUnlock.ts; grant only on the SDK reward callback.
  * On web (browser preview) every function is a silent no-op: no fake ads.
  */
 
@@ -154,4 +158,105 @@ export async function maybeShowInterstitialAfterCompletion(): Promise<boolean> {
     void prepareInterstitial();
     return false;
   }
+}
+
+/**
+ * Optional parent-gated rewarded ad.
+ * The caller (App) must pass the parental math gate BEFORE calling
+ * showRewardedAdForUnlock(). Pages are granted by the caller only when
+ * this resolves 'rewarded', which happens exclusively on the SDK
+ * Rewarded event (or the show promise resolving with a reward item).
+ * Closing early, load failure, or show failure grants nothing.
+ */
+let rewardedReady = false;
+let rewardedPreparing = false;
+let rewardedShowing = false;
+
+export async function prepareRewardedAd(): Promise<boolean> {
+  if (!isNative()) return false;
+  await initializeAds();
+  if (!initialized) return false;
+  if (rewardedReady) return true;
+  if (rewardedPreparing) return false;
+  rewardedPreparing = true;
+  try {
+    await AdMob.prepareRewardVideoAd({
+      adId: ADMOB_REWARDED_UNIT_ID,
+      isTesting: ADMOB_IS_TESTING,
+      npa: true, // non-personalized ads only (children)
+    });
+    rewardedReady = true;
+    return true;
+  } catch {
+    rewardedReady = false;
+    return false;
+  } finally {
+    rewardedPreparing = false;
+  }
+}
+
+export type RewardedShowResult = 'rewarded' | 'dismissed' | 'unavailable';
+
+export async function showRewardedAdForUnlock(): Promise<RewardedShowResult> {
+  if (!isNative() || rewardedShowing) return 'unavailable';
+  const ready = rewardedReady || (await prepareRewardedAd());
+  if (!ready) return 'unavailable';
+
+  rewardedShowing = true;
+  rewardedReady = false;
+
+  return new Promise<RewardedShowResult>((resolve) => {
+    let settled = false;
+    let rewardEarned = false;
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+
+    const finish = (result: RewardedShowResult) => {
+      if (settled) return; // duplicate callbacks can never double-grant
+      settled = true;
+      window.clearTimeout(timeout);
+      for (const h of handles) void h.remove().catch(() => undefined);
+      rewardedShowing = false;
+      void prepareRewardedAd(); // preload the next one, caps permitting
+      resolve(result);
+    };
+
+    // Safety net: never leave the parent stuck if no event arrives.
+    const timeout = window.setTimeout(
+      () => finish(rewardEarned ? 'rewarded' : 'dismissed'),
+      180000
+    );
+
+    void (async () => {
+      try {
+        handles.push(
+          await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+            rewardEarned = true;
+            finish('rewarded');
+          })
+        );
+        handles.push(
+          await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
+            finish(rewardEarned ? 'rewarded' : 'dismissed');
+          })
+        );
+        handles.push(
+          await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => {
+            finish(rewardEarned ? 'rewarded' : 'unavailable');
+          })
+        );
+        if (settled) {
+          for (const h of handles) void h.remove().catch(() => undefined);
+          return;
+        }
+        // Resolves with the reward item when earned on supported platforms.
+        const item = await AdMob.showRewardVideoAd();
+        if (item && typeof item.amount === 'number') {
+          rewardEarned = true;
+          finish('rewarded');
+        }
+      } catch {
+        finish(rewardEarned ? 'rewarded' : 'unavailable');
+      }
+    })();
+  });
 }

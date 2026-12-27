@@ -1,5 +1,4 @@
 import { ACHIEVEMENT_BADGES } from '../data/coloringPages';
-import { isKnownProductId } from '../config/monetization';
 import { CategoryId, ParentalSettings, SavedArtwork, UserProgress } from '../types/app';
 
 const PROGRESS_KEY = 'kcw_pro_progress_v1';
@@ -18,11 +17,14 @@ const DEFAULT_PROGRESS: UserProgress = {
   freeDrawCount: 0,
   unlockedBadgeIds: [],
   unlockedPageIds: [],
-  purchasedProductIds: [],
   rewardedQuizKeys: [],
   lastFreeDrawStarDate: '',
   freeDrawStarsEarned: 0,
   adsWatchedCount: 0,
+  rewardedUnlockedPages: 0,
+  rewardedAdDate: '',
+  rewardedAdsToday: 0,
+  lastRewardedAdAt: 0,
   redeemedRewardTokens: [],
 };
 
@@ -76,8 +78,6 @@ export function loadProgress(): UserProgress {
     const parsed = { ...DEFAULT_PROGRESS, ...JSON.parse(raw) };
     // Normalize fields added across versions so old saves keep working.
     if (!Array.isArray(parsed.unlockedPageIds)) parsed.unlockedPageIds = [];
-    if (!Array.isArray(parsed.purchasedProductIds)) parsed.purchasedProductIds = [];
-    parsed.purchasedProductIds = parsed.purchasedProductIds.filter(isKnownProductId);
     if (!Array.isArray(parsed.completedPageIds)) parsed.completedPageIds = [];
     // Free draw is not a coloring page; older saves stored it as completed.
     parsed.completedPageIds = Array.from(
@@ -87,6 +87,20 @@ export function loadProgress(): UserProgress {
     if (!hasAntiFarmFields) parsed.rewardedQuizKeys = [];
     if (typeof parsed.lastFreeDrawStarDate !== 'string') parsed.lastFreeDrawStarDate = '';
     if (typeof parsed.freeDrawStarsEarned !== 'number') parsed.freeDrawStarsEarned = 0;
+    // Rewarded-unlock fields: clamp to sane ranges (daily cap is 3).
+    parsed.rewardedUnlockedPages =
+      typeof parsed.rewardedUnlockedPages === 'number'
+        ? Math.min(400, Math.max(0, Math.floor(parsed.rewardedUnlockedPages)))
+        : 0;
+    if (typeof parsed.rewardedAdDate !== 'string') parsed.rewardedAdDate = '';
+    parsed.rewardedAdsToday =
+      typeof parsed.rewardedAdsToday === 'number'
+        ? Math.min(3, Math.max(0, Math.floor(parsed.rewardedAdsToday)))
+        : 0;
+    parsed.lastRewardedAdAt =
+      typeof parsed.lastRewardedAdAt === 'number' && parsed.lastRewardedAdAt > 0
+        ? parsed.lastRewardedAdAt
+        : 0;
     if (hasAntiFarmFields) {
       // Sanity clamp: stars can never exceed what unique actions can earn
       // (1 per unique page + 1 per unique quiz + free-draw daily stars).
@@ -208,24 +222,6 @@ export function recordQuizSuccess(current: UserProgress, quizKey: string): UserP
     quizzesCompleted: current.quizzesCompleted + 1,
     rewardedQuizKeys: [...current.rewardedQuizKeys, quizKey],
   });
-}
-
-/**
- * Reconcile purchased entitlements with what Google Play reports as owned.
- * The owned list replaces the stored one, so refunds/revocations also apply.
- * Callers must only pass a list actually returned by Play (never on error),
- * so a temporary billing failure cannot wipe a family's purchases.
- */
-export function applyOwnedProductIds(
-  current: UserProgress,
-  ownedProductIds: string[]
-): UserProgress {
-  const next = Array.from(new Set(ownedProductIds.filter(isKnownProductId)));
-  const prev = Array.from(new Set((current.purchasedProductIds || []).filter(isKnownProductId)));
-  if (next.length === prev.length && next.every((id) => prev.includes(id))) {
-    return current;
-  }
-  return saveProgress({ ...current, purchasedProductIds: next });
 }
 
 // IndexedDB for heavy PNG artworks and auto-saves
