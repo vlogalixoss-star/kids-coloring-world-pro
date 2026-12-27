@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { HelpCircle, Lock, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
+import { HelpCircle, Lock, RotateCcw, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
 import { DIFFICULTY_LABELS, UI_TEXT, t } from '../i18n/translations';
 import { Difficulty, Language, ParentalSettings } from '../types/app';
 
@@ -12,6 +12,9 @@ interface ParentalGateModalProps {
    *  a parent is present, then calls onGatePassed (rewarded ad unlock). */
   purpose?: 'settings' | 'rewarded';
   onGatePassed?: () => void;
+  /** Completed-locked pictures count + parent reset (settings purpose). */
+  completedLockedCount?: number;
+  onResetCompleted?: () => void;
 }
 
 export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
@@ -21,6 +24,8 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
   onClose,
   purpose = 'settings',
   onGatePassed,
+  completedLockedCount = 0,
+  onResetCompleted,
 }) => {
   const lang: Language = settings.language;
 
@@ -33,6 +38,7 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
   const [unlocked, setUnlocked] = useState(false);
   const [inputVal, setInputVal] = useState('');
   const [errorMsg, setErrorMsg] = useState(false);
+  const [resetStage, setResetStage] = useState<'idle' | 'confirm' | 'done'>('idle');
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
@@ -207,6 +213,59 @@ export const ParentalGateModal: React.FC<ParentalGateModalProps> = ({
                 )}
               </button>
             </div>
+
+            {/* Reopen completed-locked drawings (parent safeguard) */}
+            {onResetCompleted && (
+              <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-4">
+                <div className="text-xs font-bold text-indigo-900 mb-1">
+                  {t(UI_TEXT.parents.resetCompletedTitle, lang)}
+                  <span className="tabular-nums"> ({completedLockedCount})</span>
+                </div>
+                <p className="text-xs text-indigo-800 leading-relaxed mb-3">
+                  {t(UI_TEXT.parents.resetCompletedBody, lang)}
+                </p>
+                {resetStage === 'done' ? (
+                  <p className="text-xs font-bold text-emerald-700">
+                    {t(UI_TEXT.parents.resetCompletedDone, lang)}
+                  </p>
+                ) : completedLockedCount === 0 ? (
+                  <p className="text-xs font-semibold text-indigo-700">
+                    {t(UI_TEXT.parents.resetCompletedNone, lang)}
+                  </p>
+                ) : resetStage === 'confirm' ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs font-bold text-indigo-900">
+                      {t(UI_TEXT.parents.resetCompletedConfirm, lang)}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => {
+                          onResetCompleted();
+                          setResetStage('done');
+                        }}
+                        className="min-h-[44px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                      >
+                        {t(UI_TEXT.parents.resetCompletedYes, lang)}
+                      </button>
+                      <button
+                        onClick={() => setResetStage('idle')}
+                        className="min-h-[44px] px-3 rounded-xl bg-white border border-indigo-200 text-indigo-800 text-xs font-bold"
+                      >
+                        {t(UI_TEXT.studio.cancel, lang)}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setResetStage('confirm')}
+                    className="w-full min-h-[46px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{t(UI_TEXT.parents.resetCompletedButton, lang)}</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Privacy & Families Policy Notice */}
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4">

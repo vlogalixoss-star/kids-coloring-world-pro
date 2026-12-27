@@ -34,7 +34,13 @@ import {
 } from '../types/app';
 import { playTone, speakWord } from '../utils/audio';
 import { smartFloodFill } from '../utils/floodFill';
-import { loadAutoDraft, saveArtworkToGallery, saveAutoDraft } from '../utils/storage';
+import { analyzeCompletion } from '../utils/completion';
+import {
+  deleteAutoDrafts,
+  loadAutoDraftRecord,
+  saveArtworkToGallery,
+  saveAutoDraft,
+} from '../utils/storage';
 import { ColorWheelModal } from './ColorWheelModal';
 
 interface ColoringStudioProps {
@@ -48,6 +54,15 @@ interface ColoringStudioProps {
     category: ColoringPage['category'] | 'freedraw',
     eligibleForStar: boolean
   ) => boolean;
+  /** Called once when the picture becomes fully colored: locks the page
+   *  and awards its single star if not earned yet. */
+  onPageFullyCompleted?: (
+    pageId: string,
+    category: ColoringPage['category']
+  ) => { starEarned: boolean };
+  /** Opens the next unlocked, not-yet-completed picture.
+   *  Returns false when no such picture is left. */
+  onNextPicture?: () => boolean;
 }
 
 const CANVAS_SIZE = 800;
@@ -60,6 +75,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   settings,
   onBack,
   onSavedSuccess,
+  onPageFullyCompleted,
+  onNextPicture,
 }) => {
   const lang: Language = settings.language;
   const isRtl = lang === 'ar';
@@ -91,6 +108,16 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [selectedNumberIdx, setSelectedNumberIdx] = useState<number>(1);
+  const [celebration, setCelebration] = useState<{
+    sloganIdx: number;
+    starEarned: boolean;
+    hasNext: boolean | null;
+  } | null>(null);
+  const completionFiredRef = useRef(false);
+  const draftTimerRef = useRef<number | null>(null);
+  const draftDirtyRef = useRef(false);
+  const interactedRef = useRef(false);
+  const completionTimerRef = useRef<number | null>(null);
 
   const pageId = page ? page.id : existingArtwork?.pageId || 'freedraw';
   const titleObj = page
@@ -122,11 +149,51 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     setCanRedo(false);
   }, []);
 
-  const triggerAutoSave = useCallback(() => {
+  // Preserve the in-progress picture across leaving/closing the app:
+  // debounced autosave while coloring, flushed immediately when the
+  // app is hidden/closed or the studio unmounts. Drafts are encoded
+  // as compressed WebP (PNG fallback) to keep storage small.
+  const flushAutoSave = useCallback(() => {
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
     const canvas = colorCanvasRef.current;
-    if (!canvas) return;
-    saveAutoDraft(pageId, canvas.toDataURL('image/png'));
+    if (!canvas || !draftDirtyRef.current) return;
+    draftDirtyRef.current = false;
+    let dataUrl = canvas.toDataURL('image/webp', 0.92);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/png');
+    }
+    void saveAutoDraft(pageId, dataUrl);
   }, [pageId]);
+
+  const triggerAutoSave = useCallback(() => {
+    if (completionFiredRef.current) return; // completed page stays locked
+    draftDirtyRef.current = true;
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+    }
+    draftTimerRef.current = window.setTimeout(() => {
+      draftTimerRef.current = null;
+      flushAutoSave();
+    }, 600);
+  }, [flushAutoSave]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushAutoSave();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushAutoSave);
+    window.addEventListener('beforeunload', flushAutoSave);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushAutoSave);
+      window.removeEventListener('beforeunload', flushAutoSave);
+      flushAutoSave();
+    };
+  }, [flushAutoSave]);
 
   // Initialize Color Canvas + Rasterize Line Art Overlay
   useEffect(() => {
@@ -146,8 +213,14 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     historyIdxRef.current = -1;
 
     const loadInitialPixels = async () => {
-      const sourceUrl = existingArtwork?.coloredDataUrl || (await loadAutoDraft(pageId));
-      if (sourceUrl && !cancelled) {
+      // Restore the newest state: the autosaved draft wins when it is
+      // newer than the gallery artwork (child left mid-coloring).
+      const draft = await loadAutoDraftRecord(pageId);
+      const sourceUrl =
+        draft && draft.updatedAt >= (existingArtwork?.updatedAt || 0)
+          ? draft.coloredDataUrl
+          : existingArtwork?.coloredDataUrl || draft?.coloredDataUrl;
+      if (sourceUrl && !cancelled && !interactedRef.current) {
         await new Promise<void>((resolve) => {
           const img = new Image();
           img.onload = () => {
@@ -293,6 +366,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    interactedRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
 
     if (tool === 'pan') {
@@ -320,6 +394,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
         pushHistory();
         triggerAutoSave();
         playTone('fill', settings.soundEnabled);
+        scheduleCompletionCheck();
       }
       return;
     }
@@ -368,6 +443,8 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     }
 
     lastPtRef.current = pt;
+    // Keep the draft fresh even during one long stroke.
+    triggerAutoSave();
   };
 
   const handlePointerUp = () => {
@@ -380,6 +457,7 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     lastPtRef.current = null;
     pushHistory();
     triggerAutoSave();
+    scheduleCompletionCheck();
   };
 
   const buildCompositeDataUrl = (): string => {
@@ -416,29 +494,75 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
     return sampled > 0 && colored / sampled >= 0.005;
   };
 
+  const persistArtworkToGallery = async (): Promise<SavedArtwork | null> => {
+    if (!colorCanvasRef.current) return null;
+    const artwork: SavedArtwork = {
+      id: existingArtwork?.id || `art_${pageId}_${Date.now()}`,
+      pageId,
+      title: titleObj,
+      category: page ? page.category : 'freedraw',
+      coloredDataUrl: colorCanvasRef.current.toDataURL('image/png'),
+      compositeDataUrl: buildCompositeDataUrl(),
+      originalSvg: page ? buildFullSvg(page.svgInner, true) : undefined,
+      createdAt: existingArtwork?.createdAt || Date.now(),
+      updatedAt: Date.now(),
+      mode: studioMode,
+    };
+    // One gallery entry per page: re-saving updates the existing
+    // entry (same id) instead of adding a duplicate.
+    return saveArtworkToGallery(artwork);
+  };
+
+  // Fully colored? Measure the real painted pixels against the line art
+  // (see utils/completion.ts). Checked after each fill/stroke, debounced,
+  // and fired at most once per studio session. Free draw never locks.
+  const scheduleCompletionCheck = () => {
+    if (!page || completionFiredRef.current) return;
+    if (completionTimerRef.current !== null) {
+      window.clearTimeout(completionTimerRef.current);
+    }
+    completionTimerRef.current = window.setTimeout(() => {
+      completionTimerRef.current = null;
+      if (completionFiredRef.current || !page) return;
+      const canvas = colorCanvasRef.current;
+      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
+      if (!canvas || !ctx || !lineMaskRef.current) return;
+      const data = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+      const analysis = analyzeCompletion(data, lineMaskRef.current, CANVAS_SIZE);
+      if (!analysis.complete) return;
+      completionFiredRef.current = true;
+      void (async () => {
+        try {
+          await persistArtworkToGallery();
+          // Final picture lives in the gallery now; the draft is
+          // cleared so the locked page can never be restored into
+          // editing, and a parent reset starts from a blank page.
+          draftDirtyRef.current = false;
+          await deleteAutoDrafts([pageId]);
+        } catch {
+          // Gallery save failure must not block the celebration/lock.
+        }
+        const result = onPageFullyCompleted?.(pageId, page.category);
+        playTone('success', settings.soundEnabled);
+        const sloganIdx = Math.floor(Math.random() * UI_TEXT.completion.slogans.length);
+        speakWord(t(UI_TEXT.completion.slogans[sloganIdx], lang), lang, settings.voiceEnabled);
+        setCelebration({
+          sloganIdx,
+          starEarned: result?.starEarned ?? false,
+          hasNext: null,
+        });
+      })();
+    }, 450);
+  };
+
   const handleSaveToGallery = async () => {
     // Guard against save-button spam: one save at a time.
     if (!colorCanvasRef.current || isSavingRef.current) return;
     isSavingRef.current = true;
     setIsSaving(true);
     try {
-    const coloredDataUrl = colorCanvasRef.current.toDataURL('image/png');
-    const compositeDataUrl = buildCompositeDataUrl();
-
-    const artwork: SavedArtwork = {
-      id: existingArtwork?.id || `art_${pageId}_${Date.now()}`,
-      pageId,
-      title: titleObj,
-      category: page ? page.category : 'freedraw',
-      coloredDataUrl,
-      compositeDataUrl,
-      originalSvg: page ? buildFullSvg(page.svgInner, true) : undefined,
-      createdAt: existingArtwork?.createdAt || Date.now(),
-      updatedAt: Date.now(),
-      mode: studioMode,
-    };
-
-    await saveArtworkToGallery(artwork);
+    const artwork = await persistArtworkToGallery();
+    if (!artwork) return;
     playTone('success', settings.soundEnabled);
     const starEarned = onSavedSuccess(pageId, artwork.category, hasEnoughColoring());
     showToast(
@@ -926,6 +1050,71 @@ export const ColoringStudio: React.FC<ColoringStudioProps> = ({
           }}
           onClose={() => setShowColorWheel(false)}
         />
+      )}
+
+      {/* Completion celebration: slogan, confetti, next picture */}
+      {celebration && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-hidden">
+          <style>{`@keyframes kcw-confetti-fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.7; } } @keyframes kcw-pop-in { 0% { transform: scale(0.7); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }`}</style>
+          {Array.from({ length: 40 }).map((_, i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              className="absolute top-0 pointer-events-none"
+              style={{
+                left: `${(i * 37) % 100}%`,
+                width: 8 + ((i * 13) % 8),
+                height: 12 + ((i * 7) % 10),
+                borderRadius: i % 3 === 0 ? '50%' : 2,
+                backgroundColor: ['#FF6B4A', '#FFCC00', '#34C759', '#0A84FF', '#BF5AF2', '#FF375F'][i % 6],
+                animation: `kcw-confetti-fall ${2.6 + ((i * 11) % 20) / 10}s linear ${(i % 10) / 6}s infinite`,
+              }}
+            />
+          ))}
+          <div
+            className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-slate-200 text-center"
+            style={{ animation: 'kcw-pop-in 0.45s ease-out' }}
+          >
+            <div className="text-6xl mb-3" aria-hidden="true">🏆</div>
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-2">
+              {t(UI_TEXT.completion.slogans[celebration.sloganIdx], lang)}
+            </h3>
+            <p className="text-sm text-slate-600 leading-relaxed mb-3">
+              {t(UI_TEXT.completion.subtitle, lang)}
+            </p>
+            {celebration.starEarned && (
+              <p className="text-base font-extrabold text-amber-600 mb-4">
+                {t(UI_TEXT.completion.starEarned, lang)}
+              </p>
+            )}
+            {celebration.hasNext === false && (
+              <p className="text-sm font-bold text-indigo-700 mb-4">
+                {t(UI_TEXT.completion.noNextPicture, lang)}
+              </p>
+            )}
+            <div className="flex flex-col gap-2">
+              {celebration.hasNext !== false && (
+                <button
+                  onClick={() => {
+                    const opened = onNextPicture?.() ?? false;
+                    if (!opened) {
+                      setCelebration((c) => (c ? { ...c, hasNext: false } : c));
+                    }
+                  }}
+                  className="w-full min-h-[52px] px-4 py-3 rounded-2xl bg-[#FF6B4A] hover:bg-[#ef5635] text-white text-base font-extrabold shadow-sm transition-colors"
+                >
+                  {t(UI_TEXT.completion.nextPicture, lang)}
+                </button>
+              )}
+              <button
+                onClick={onBack}
+                className="w-full min-h-[48px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold transition-colors"
+              >
+                {t(UI_TEXT.completion.backToLibrary, lang)}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Clear Confirmation Modal */}

@@ -54,6 +54,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [accessFilter, setAccessFilter] = useState<'all' | 'unlocked' | 'locked'>('all');
   const [search, setSearch] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH_SIZE);
+  const [completedNotice, setCompletedNotice] = useState<string | null>(null);
 
   const stats = useMemo(() => getUnlockStats(progress), [progress]);
   const nextMilestone = useMemo(() => nextStarMilestone(progress.stars), [progress.stars]);
@@ -328,6 +329,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </section>
 
+      {completedNotice && (
+        <button
+          onClick={() => setCompletedNotice(null)}
+          className="w-full rounded-2xl bg-indigo-600 text-white font-extrabold text-sm sm:text-base px-4 py-3 shadow-md text-center"
+        >
+          {completedNotice}
+        </button>
+      )}
+
       {/* 15 Category Interactive Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         <button
@@ -379,7 +389,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {visiblePages.map((page) => {
               const isCompleted = progress.completedPageIds.includes(page.id);
+              const isLockedCompleted = (progress.lockedCompletedPageIds || []).includes(page.id);
               const unlocked = isPageUnlockedForProgress(page.id, progress);
+              const handleCardTap = () => {
+                if (isLockedCompleted) {
+                  setCompletedNotice(t(UI_TEXT.library.completedLockedMessage, lang));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  return;
+                }
+                onSelectPage(page, 'normal');
+              };
               const orderNumber = (PAGE_INDEX_MAP[page.id] ?? 0) + 1;
 
               return (
@@ -393,7 +412,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 >
                   {/* Clean White Coloring Line-Art Preview */}
                   <button
-                    onClick={() => onSelectPage(page, 'normal')}
+                    onClick={handleCardTap}
                     className="w-full aspect-square rounded-2xl bg-white border border-slate-100 overflow-hidden relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B4A]"
                   >
                     <svg
@@ -418,7 +437,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       </div>
                     )}
 
-                    {unlocked && isCompleted && (
+                    {isLockedCompleted && (
+                      <div className="absolute inset-0 bg-emerald-900/15 flex flex-col items-center justify-center gap-2 pointer-events-none">
+                        <span className="w-12 h-12 rounded-2xl bg-emerald-600 text-white shadow-md flex items-center justify-center">
+                          <Lock className="w-5 h-5" />
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-[11px] font-bold shadow-sm">
+                          {t(UI_TEXT.library.completedLockedBadge, lang)}
+                        </span>
+                      </div>
+                    )}
+
+                    {unlocked && isCompleted && !isLockedCompleted && (
                       <span
                         className="absolute top-2.5 end-2.5 text-emerald-600 bg-white/95 rounded-full p-1 shadow-sm"
                         title={lang === 'ar' ? 'مكتملة' : lang === 'fr' ? 'Terminé' : 'Completed'}
@@ -452,7 +482,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </div>
 
                   {/* Action Buttons */}
-                  {unlocked ? (
+                  {isLockedCompleted ? (
+                    <div className="pt-1 mt-auto">
+                      <button
+                        onClick={handleCardTap}
+                        className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>{t(UI_TEXT.library.completedLockedButton, lang)}</span>
+                      </button>
+                    </div>
+                  ) : unlocked ? (
                     <div className="grid grid-cols-2 gap-2 pt-1 mt-auto">
                       <button
                         onClick={() => onSelectPage(page, 'normal')}
